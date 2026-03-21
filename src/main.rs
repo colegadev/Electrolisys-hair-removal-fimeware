@@ -3,6 +3,7 @@
 
 mod buzzer;
 mod charge_pump;
+mod meter;
 mod pwm_helpers;
 
 use core::{
@@ -10,12 +11,12 @@ use core::{
     sync::atomic::{AtomicI32, Ordering},
 };
 
-use crate::{buzzer::Buzzer, charge_pump::ChargePump};
+use crate::{buzzer::Buzzer, charge_pump::ChargePump, meter::Meter};
 use arrayvec::ArrayString;
 use defmt::info;
 use embassy_executor::Spawner;
 use embassy_rp::{
-    bind_interrupts, i2c,
+    adc, bind_interrupts, i2c,
     peripherals::{I2C0, PIO0},
     pio,
     pio_programs::rotary_encoder::{Direction, PioEncoder, PioEncoderProgram},
@@ -43,6 +44,7 @@ use {defmt_rtt as _, panic_probe as _};
 bind_interrupts!(struct Irqs {
     I2C0_IRQ => i2c::InterruptHandler<I2C0>;
     PIO0_IRQ_0 => pio::InterruptHandler<PIO0>;
+    ADC_IRQ_FIFO => adc::InterruptHandler;
 });
 
 static COUNT: AtomicI32 = AtomicI32::new(30);
@@ -91,6 +93,14 @@ async fn main(spawner: Spawner) {
     // set up buzzer
     let mut buzzer = Buzzer::new(p.PWM_SLICE3, p.PIN_6, p.PIN_7);
 
+    let mut meter = Meter::new(
+        adc::Adc::new(p.ADC, Irqs, adc::Config::default()),
+        p.PIN_26,
+        p.PIN_27,
+        p.PIN_28,
+        p.PIN_29,
+    );
+
     let character_style = MonoTextStyle::new(&FONT_6X10, BinaryColor::On);
     let textbox_style = TextBoxStyleBuilder::new()
         .height_mode(HeightMode::FitToText)
@@ -100,7 +110,7 @@ async fn main(spawner: Spawner) {
 
     // Specify the bounding box. Note the 0px height. The `FitToText` height mode will
     // measure and adjust the height of the text box in `into_styled()`.
-    let bounds = Rectangle::new(Point::new(0, 32), Size::new(128, 0));
+    let bounds = Rectangle::new(Point::new(0, 0), Size::new(128, 0));
 
     loop {
         display.clear_buffer();
@@ -116,8 +126,14 @@ async fn main(spawner: Spawner) {
 
         let freq = COUNT.load(Ordering::Relaxed) * 100;
 
-        let mut s = ArrayString::<32>::new();
-        write!(&mut s, "Frequency: {} Hz", freq).unwrap();
+        let mut s = ArrayString::<64>::new();
+        write!(
+            &mut s,
+            "Frequency: {} Hz\nVoltage: {:.2} V",
+            freq,
+            meter.battery_voltage().await
+        )
+        .unwrap();
 
         TextBox::with_textbox_style(
             s.as_str(),
