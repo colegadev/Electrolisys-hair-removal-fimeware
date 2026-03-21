@@ -4,6 +4,7 @@
 mod buzzer;
 mod charge_pump;
 mod current_dac;
+mod gui;
 mod meter;
 mod pwm_helpers;
 
@@ -12,7 +13,7 @@ use core::{
     sync::atomic::{AtomicI32, Ordering},
 };
 
-use crate::{buzzer::Buzzer, charge_pump::ChargePump, meter::Meter};
+use crate::{buzzer::Buzzer, charge_pump::ChargePump, gui::menu::Menu, meter::Meter};
 use arrayvec::ArrayString;
 use defmt::info;
 use embassy_executor::Spawner;
@@ -47,14 +48,14 @@ bind_interrupts!(struct Irqs {
     ADC_IRQ_FIFO => adc::InterruptHandler;
 });
 
-static COUNT: AtomicI32 = AtomicI32::new(30);
+static COUNT: AtomicI32 = AtomicI32::new(0);
 
 #[embassy_executor::task]
 async fn encoder(mut encoder: PioEncoder<'static, PIO0, 0>) {
     loop {
         let delta = match encoder.read().await {
-            Direction::Clockwise => 1,
-            Direction::CounterClockwise => -1,
+            Direction::Clockwise => -1,
+            Direction::CounterClockwise => 1,
         };
 
         COUNT.store(COUNT.load(Ordering::Relaxed) + delta, Ordering::Relaxed);
@@ -101,49 +102,15 @@ async fn main(spawner: Spawner) {
         p.PIN_29,
     );
 
-    let character_style = MonoTextStyle::new(&FONT_6X10, BinaryColor::On);
-    let textbox_style = TextBoxStyleBuilder::new()
-        .height_mode(HeightMode::FitToText)
-        .alignment(HorizontalAlignment::Justified)
-        .paragraph_spacing(6)
-        .build();
-
-    // Specify the bounding box. Note the 0px height. The `FitToText` height mode will
-    // measure and adjust the height of the text box in `into_styled()`.
-    let bounds = Rectangle::new(Point::new(0, 0), Size::new(128, 0));
+    let mut menu = Menu::new(["Start", "Self-test", "Settings"]);
 
     loop {
+        let delta = COUNT.load(Ordering::Relaxed);
+        COUNT.store(0, Ordering::Relaxed);
+        menu.scroll(delta);
+
         display.clear_buffer();
-
-        TextBox::with_textbox_style(
-            "meowww mrrp mrrp mow   Hello world!!!! :3 :3 :3",
-            bounds,
-            character_style,
-            textbox_style,
-        )
-        .draw(&mut display)
-        .unwrap();
-
-        let freq = COUNT.load(Ordering::Relaxed) * 100;
-
-        let mut s = ArrayString::<64>::new();
-        write!(
-            &mut s,
-            "Frequency: {} Hz\nVoltage: {:.2} V",
-            freq,
-            meter.battery_voltage().await
-        )
-        .unwrap();
-
-        TextBox::with_textbox_style(
-            s.as_str(),
-            Rectangle::new(Point::new(0, 16), Size::new(128, 0)),
-            character_style,
-            textbox_style,
-        )
-        .draw(&mut display)
-        .unwrap();
-
+        menu.render(&mut display);
         display.flush().await.unwrap();
     }
 }
