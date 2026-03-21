@@ -1,11 +1,16 @@
 #![no_std]
 #![no_main]
 
+mod buzzer;
+mod charge_pump;
+mod pwm_helpers;
+
 use core::{
     fmt::Write,
     sync::atomic::{AtomicI32, Ordering},
 };
 
+use crate::{buzzer::Buzzer, charge_pump::ChargePump};
 use arrayvec::ArrayString;
 use defmt::info;
 use embassy_executor::Spawner;
@@ -32,6 +37,7 @@ use ssd1306::{
     I2CDisplayInterface, Ssd1306Async, mode::DisplayConfigAsync, prelude::DisplayRotation,
     size::DisplaySize128x64,
 };
+
 use {defmt_rtt as _, panic_probe as _};
 
 bind_interrupts!(struct Irqs {
@@ -80,26 +86,10 @@ async fn main(spawner: Spawner) {
 
     display.init().await.unwrap();
 
-    // set up charge pump
-    let mut charge_pump_pwm_config = pwm::Config::default();
-    charge_pump_pwm_config.invert_b = true;
-    charge_pump_pwm_config.top = compute_pwm_period(2000); // 1 kHz
-    charge_pump_pwm_config.divider = 16.into();
-    charge_pump_pwm_config.phase_correct = true;
-    charge_pump_pwm_config.enable = true;
-    let mut charge_pump_pwm =
-        pwm::Pwm::new_output_ab(p.PWM_SLICE7, p.PIN_14, p.PIN_15, charge_pump_pwm_config);
-    charge_pump_pwm.set_duty_cycle_percent(50).unwrap();
+    let mut charge_pump = ChargePump::new(p.PWM_SLICE7, p.PIN_14, p.PIN_15);
 
     // set up buzzer
-    let mut pwm_config = pwm::Config::default();
-    pwm_config.invert_b = true;
-    pwm_config.top = compute_pwm_period(6000);
-    pwm_config.divider = 16.into();
-    pwm_config.phase_correct = true;
-    pwm_config.enable = false;
-    let mut pwm = pwm::Pwm::new_output_ab(p.PWM_SLICE3, p.PIN_6, p.PIN_7, pwm_config.clone());
-    pwm.set_duty_cycle_percent(50).unwrap();
+    let mut buzzer = Buzzer::new(p.PWM_SLICE3, p.PIN_6, p.PIN_7);
 
     let character_style = MonoTextStyle::new(&FONT_6X10, BinaryColor::On);
     let textbox_style = TextBoxStyleBuilder::new()
@@ -140,11 +130,4 @@ async fn main(spawner: Spawner) {
 
         display.flush().await.unwrap();
     }
-}
-
-fn compute_pwm_period(freq: u32) -> u16 {
-    let clock_freq_hz = embassy_rp::clocks::clk_sys_freq();
-    let divider = 16u8;
-
-    (clock_freq_hz / (freq * divider as u32)) as u16 - 1
 }
