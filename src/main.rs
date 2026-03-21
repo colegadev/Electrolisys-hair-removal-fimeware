@@ -1,14 +1,20 @@
-//! Template
-
 #![no_std]
 #![no_main]
 
-use defmt::*;
+use core::{
+    fmt::Write,
+    sync::atomic::{AtomicI32, Ordering},
+};
+
+use arrayvec::ArrayString;
+use defmt::info;
 use embassy_executor::Spawner;
 use embassy_rp::{
     bind_interrupts,
-    i2c::{self, Config, InterruptHandler},
-    peripherals::I2C0,
+    i2c::{self, Config},
+    peripherals::{I2C0, PIO0},
+    pio,
+    pio_programs::rotary_encoder::{Direction, PioEncoder, PioEncoderProgram},
 };
 use embedded_graphics::{
     Drawable,
@@ -29,16 +35,42 @@ use ssd1306::{
 use {defmt_rtt as _, panic_probe as _};
 
 bind_interrupts!(struct Irqs {
-    I2C0_IRQ => InterruptHandler<I2C0>;
+    I2C0_IRQ => i2c::InterruptHandler<I2C0>;
+    PIO0_IRQ_0 => pio::InterruptHandler<PIO0>;
 });
 
+static COUNT: AtomicI32 = AtomicI32::new(0);
+
+#[embassy_executor::task]
+async fn encoder(mut encoder: PioEncoder<'static, PIO0, 0>) {
+    loop {
+        let delta = match encoder.read().await {
+            Direction::Clockwise => 1,
+            Direction::CounterClockwise => -1,
+        };
+
+        COUNT.store(COUNT.load(Ordering::Relaxed) + delta, Ordering::Relaxed);
+    }
+}
+
 #[embassy_executor::main]
-async fn main(_spawner: Spawner) {
+async fn main(spawner: Spawner) {
     let p = embassy_rp::init(Default::default());
 
     info!("Hello World!");
 
-    let display_i2c = i2c::I2c::new_async(p.I2C0, p.PIN_1, p.PIN_0, Irqs, Config::default());
+    let pio::Pio {
+        mut common, sm0, ..
+    } = pio::Pio::new(p.PIO0, Irqs);
+
+    let prg = PioEncoderProgram::new(&mut common);
+    let rotary_encoder = PioEncoder::new(&mut common, sm0, p.PIN_2, p.PIN_3, &prg);
+
+    spawner.spawn(encoder(rotary_encoder)).unwrap();
+
+    let mut config = Config::default();
+    config.frequency = 400_000;
+    let display_i2c = i2c::I2c::new_async(p.I2C0, p.PIN_1, p.PIN_0, Irqs, config);
     let mut display = Ssd1306Async::new(
         I2CDisplayInterface::new(display_i2c),
         DisplaySize128x64,
@@ -59,15 +91,30 @@ async fn main(_spawner: Spawner) {
     // measure and adjust the height of the text box in `into_styled()`.
     let bounds = Rectangle::new(Point::new(0, 32), Size::new(128, 0));
 
-    // Create the text box and apply styling options.
-    TextBox::with_textbox_style(
-        "meowww mrrp mrrp mow   Hello world!!!! :3 :3 :3",
-        bounds,
-        character_style,
-        textbox_style,
-    )
-    .draw(&mut display)
-    .unwrap();
+    loop {
+        display.clear_buffer();
 
-    display.flush().await.unwrap();
+        TextBox::with_textbox_style(
+            "meowww mrrp mrrp mow   Hello world!!!! :3 :3 :3",
+            bounds,
+            character_style,
+            textbox_style,
+        )
+        .draw(&mut display)
+        .unwrap();
+
+        let mut s = ArrayString::<24>::new();
+        write!(&mut s, "Times meowed: {}", COUNT.load(Ordering::Relaxed)).unwrap();
+
+        TextBox::with_textbox_style(
+            s.as_str(),
+            Rectangle::new(Point::new(0, 16), Size::new(128, 0)),
+            character_style,
+            textbox_style,
+        )
+        .draw(&mut display)
+        .unwrap();
+
+        display.flush().await.unwrap();
+    }
 }
