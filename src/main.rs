@@ -3,6 +3,7 @@
 
 mod buzzer;
 mod charge_pump;
+mod current_dac;
 mod meter;
 mod pwm_helpers;
 
@@ -20,7 +21,6 @@ use embassy_rp::{
     peripherals::{I2C0, PIO0},
     pio,
     pio_programs::rotary_encoder::{Direction, PioEncoder, PioEncoderProgram},
-    pwm::{self, SetDutyCycle},
 };
 use embedded_graphics::{
     Drawable,
