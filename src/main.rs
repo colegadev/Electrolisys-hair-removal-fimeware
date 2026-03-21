@@ -80,11 +80,24 @@ async fn main(spawner: Spawner) {
 
     display.init().await.unwrap();
 
+    // set up charge pump
+    let mut charge_pump_pwm_config = pwm::Config::default();
+    charge_pump_pwm_config.invert_b = true;
+    charge_pump_pwm_config.top = compute_pwm_period(2000); // 1 kHz
+    charge_pump_pwm_config.divider = 16.into();
+    charge_pump_pwm_config.phase_correct = true;
+    charge_pump_pwm_config.enable = true;
+    let mut charge_pump_pwm =
+        pwm::Pwm::new_output_ab(p.PWM_SLICE7, p.PIN_14, p.PIN_15, charge_pump_pwm_config);
+    charge_pump_pwm.set_duty_cycle_percent(50).unwrap();
+
+    // set up buzzer
     let mut pwm_config = pwm::Config::default();
     pwm_config.invert_b = true;
     pwm_config.top = compute_pwm_period(6000);
     pwm_config.divider = 16.into();
     pwm_config.phase_correct = true;
+    pwm_config.enable = false;
     let mut pwm = pwm::Pwm::new_output_ab(p.PWM_SLICE3, p.PIN_6, p.PIN_7, pwm_config.clone());
     pwm.set_duty_cycle_percent(50).unwrap();
 
@@ -115,10 +128,6 @@ async fn main(spawner: Spawner) {
 
         let mut s = ArrayString::<32>::new();
         write!(&mut s, "Frequency: {} Hz", freq).unwrap();
-
-        pwm_config.top = compute_pwm_period(freq as u32 * 2);
-        pwm.set_config(&pwm_config);
-        pwm.set_duty_cycle_percent(50).unwrap();
 
         TextBox::with_textbox_style(
             s.as_str(),
