@@ -1,6 +1,7 @@
 #![no_std]
 #![no_main]
 
+mod app;
 mod buzzer;
 mod charge_pump;
 mod current_dac;
@@ -8,13 +9,9 @@ mod gui;
 mod meter;
 mod pwm_helpers;
 
-use core::{
-    fmt::Write,
-    sync::atomic::{AtomicI32, Ordering},
-};
+use core::sync::atomic::{AtomicI32, Ordering};
 
-use crate::{buzzer::Buzzer, charge_pump::ChargePump, gui::menu::Menu, meter::Meter};
-use arrayvec::ArrayString;
+use crate::{app::App, buzzer::Buzzer, charge_pump::ChargePump, meter::Meter};
 use defmt::info;
 use embassy_executor::Spawner;
 use embassy_rp::{
@@ -22,22 +19,6 @@ use embassy_rp::{
     peripherals::{I2C0, PIO0},
     pio,
     pio_programs::rotary_encoder::{Direction, PioEncoder, PioEncoderProgram},
-};
-use embedded_graphics::{
-    Drawable,
-    mono_font::{MonoTextStyle, ascii::FONT_6X10},
-    pixelcolor::BinaryColor,
-    prelude::{Point, Size},
-    primitives::Rectangle,
-};
-use embedded_text::{
-    TextBox,
-    alignment::HorizontalAlignment,
-    style::{HeightMode, TextBoxStyleBuilder},
-};
-use ssd1306::{
-    I2CDisplayInterface, Ssd1306Async, mode::DisplayConfigAsync, prelude::DisplayRotation,
-    size::DisplaySize128x64,
 };
 
 use {defmt_rtt as _, panic_probe as _};
@@ -80,14 +61,6 @@ async fn main(spawner: Spawner) {
     let mut config = i2c::Config::default();
     config.frequency = 400_000;
     let display_i2c = i2c::I2c::new_async(p.I2C0, p.PIN_1, p.PIN_0, Irqs, config);
-    let mut display = Ssd1306Async::new(
-        I2CDisplayInterface::new(display_i2c),
-        DisplaySize128x64,
-        DisplayRotation::Rotate0,
-    )
-    .into_buffered_graphics_mode();
-
-    display.init().await.unwrap();
 
     let mut charge_pump = ChargePump::new(p.PWM_SLICE7, p.PIN_14, p.PIN_15);
 
@@ -102,15 +75,12 @@ async fn main(spawner: Spawner) {
         p.PIN_29,
     );
 
-    let mut menu = Menu::new(["Start", "Self-test", "Settings"]);
+    let mut app = App::new(display_i2c, meter, p.PIN_20).await;
 
     loop {
         let delta = COUNT.load(Ordering::Relaxed);
         COUNT.store(0, Ordering::Relaxed);
-        menu.scroll(delta);
-
-        display.clear_buffer();
-        menu.render(&mut display);
-        display.flush().await.unwrap();
+        app.scroll(delta);
+        app.render().await;
     }
 }

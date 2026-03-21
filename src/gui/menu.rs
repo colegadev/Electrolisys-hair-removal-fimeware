@@ -1,12 +1,9 @@
 use embedded_graphics::{
     Drawable,
-    mono_font::{
-        MonoTextStyle,
-        ascii::{FONT_8X13, FONT_10X20},
-    },
+    mono_font::{MonoTextStyle, ascii::FONT_8X13},
     pixelcolor::BinaryColor,
     prelude::{DrawTarget, Point, Size},
-    primitives::{Rectangle, StyledDrawable},
+    primitives::Rectangle,
 };
 use embedded_text::{
     TextBox,

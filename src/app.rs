@@ -1,0 +1,125 @@
+use embassy_rp::{
+    Peri,
+    gpio::{Input, Pull},
+    i2c::{Async, I2c},
+    peripherals::{I2C0, PIN_20},
+};
+use embedded_graphics::{
+    Drawable,
+    image::{Image, ImageDrawable},
+    mono_font::{MonoTextStyle, ascii::FONT_8X13},
+    pixelcolor::BinaryColor,
+    prelude::{Point, Size},
+    primitives::Rectangle,
+};
+use embedded_icon::{NewIcon, icons::iconoir::size18px};
+use embedded_text::{
+    TextBox,
+    alignment::HorizontalAlignment,
+    style::{HeightMode, TextBoxStyleBuilder},
+};
+use ssd1306::{
+    I2CDisplayInterface, Ssd1306Async,
+    mode::{BufferedGraphicsModeAsync, DisplayConfigAsync},
+    prelude::{DisplayRotation, I2CInterface},
+    size::DisplaySize128x64,
+};
+
+use crate::{gui::menu::Menu, meter::Meter};
+
+type MyDisplay<'a> = Ssd1306Async<
+    I2CInterface<I2c<'a, I2C0, Async>>,
+    DisplaySize128x64,
+    BufferedGraphicsModeAsync<DisplaySize128x64>,
+>;
+
+pub struct App<'a> {
+    current_view: Menu<3>,
+    display: MyDisplay<'a>,
+    meter: Meter<'a>,
+    usb_sense: Input<'a>,
+
+    i: usize, // debugging
+}
+
+impl<'a> App<'a> {
+    pub async fn new(
+        i2c: I2c<'a, I2C0, Async>,
+        meter: Meter<'a>,
+        usb_sense: Peri<'a, PIN_20>,
+    ) -> Self {
+        let mut display = Ssd1306Async::new(
+            I2CDisplayInterface::new(i2c),
+            DisplaySize128x64,
+            DisplayRotation::Rotate0,
+        )
+        .into_buffered_graphics_mode();
+
+        display.init().await.unwrap();
+
+        Self {
+            current_view: Menu::new(["Start", "Self-test", "Settings"]),
+            display,
+            meter,
+            usb_sense: Input::new(usb_sense, Pull::None),
+
+            i: 0,
+        }
+    }
+
+    pub fn scroll(&mut self, delta: i32) {
+        self.current_view.scroll(delta);
+    }
+
+    pub async fn render(&mut self) {
+        self.i += 1;
+
+        let character_style = MonoTextStyle::new(&FONT_8X13, BinaryColor::On);
+        let textbox_style = TextBoxStyleBuilder::new()
+            .height_mode(HeightMode::FitToText)
+            .alignment(HorizontalAlignment::Justified)
+            .paragraph_spacing(6)
+            .build();
+
+        self.display.clear_buffer();
+
+        TextBox::with_textbox_style(
+            "meow :3",
+            Rectangle::new(Point::new(0, 0), Size::new(128, 0)),
+            character_style,
+            textbox_style,
+        )
+        .draw(&mut self.display)
+        .unwrap();
+
+        self.draw_battery_icon().await;
+
+        self.current_view.render(&mut self.display);
+        self.display.flush().await.unwrap()
+    }
+
+    // todo this needs hysteresis
+    async fn draw_battery_icon(&mut self) {
+        let point = Point::new(96, 0);
+
+        let bat_val = self.meter.battery_voltage().await;
+
+        if self.usb_sense.is_high() {
+            Image::new(&size18px::BatteryCharging::new(BinaryColor::On), point)
+                .draw(&mut self.display)
+                .unwrap();
+        } else if bat_val > 3.8 {
+            Image::new(&size18px::BatteryFull::new(BinaryColor::On), point)
+                .draw(&mut self.display)
+                .unwrap();
+        } else if bat_val > 3.6 {
+            Image::new(&size18px::Battery50::new(BinaryColor::On), point)
+                .draw(&mut self.display)
+                .unwrap();
+        }
+
+        Image::new(&size18px::BatteryEmpty::new(BinaryColor::On), point)
+            .draw(&mut self.display)
+            .unwrap();
+    }
+}

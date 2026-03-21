@@ -42,6 +42,7 @@ ssd1306 = { version = "0.10.0", features = ["async"] }
 embedded-text = "0.7.3"
 embedded-graphics = "0.8.2"
 arrayvec = { version = "0.7.6", default-features = false }
+embedded-icon = { version = "0.0.1", features = ["18px", "iconoir"] }
 
 [profile.release]
 debug = 2
