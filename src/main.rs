@@ -2,6 +2,7 @@
 #![no_main]
 
 mod app;
+mod button;
 mod buzzer;
 mod charge_pump;
 mod current_dac;
@@ -11,8 +12,13 @@ mod pwm_helpers;
 
 use core::sync::atomic::{AtomicI32, Ordering};
 
-use crate::{app::App, buzzer::Buzzer, charge_pump::ChargePump, meter::Meter};
-use defmt::info;
+use crate::{
+    app::App,
+    buzzer::{BUZZER_COMMAND_CHANNEL, Buzzer},
+    charge_pump::ChargePump,
+    meter::Meter,
+};
+use defmt::{dbg, info};
 use embassy_executor::Spawner;
 use embassy_rp::{
     adc, bind_interrupts, i2c,
@@ -20,6 +26,7 @@ use embassy_rp::{
     pio,
     pio_programs::rotary_encoder::{Direction, PioEncoder, PioEncoderProgram},
 };
+use embassy_time::Timer;
 
 use {defmt_rtt as _, panic_probe as _};
 
@@ -43,6 +50,16 @@ async fn encoder(mut encoder: PioEncoder<'static, PIO0, 0>) {
     }
 }
 
+#[embassy_executor::task]
+async fn buzzer_handler(mut buzzer: Buzzer<'static>) {
+    loop {
+        let cmd = BUZZER_COMMAND_CHANNEL.receive().await;
+        buzzer.enable(cmd.frequency_hz);
+        Timer::after_millis(cmd.duration_ms.into()).await;
+        buzzer.disable();
+    }
+}
+
 #[embassy_executor::main]
 async fn main(spawner: Spawner) {
     let p = embassy_rp::init(Default::default());
@@ -58,14 +75,14 @@ async fn main(spawner: Spawner) {
 
     spawner.spawn(encoder(rotary_encoder)).unwrap();
 
+    let buzzer = Buzzer::new(p.PWM_SLICE3, p.PIN_6, p.PIN_7);
+    spawner.spawn(buzzer_handler(buzzer)).unwrap();
+
     let mut config = i2c::Config::default();
     config.frequency = 400_000;
     let display_i2c = i2c::I2c::new_async(p.I2C0, p.PIN_1, p.PIN_0, Irqs, config);
 
     let mut charge_pump = ChargePump::new(p.PWM_SLICE7, p.PIN_14, p.PIN_15);
-
-    // set up buzzer
-    let mut buzzer = Buzzer::new(p.PWM_SLICE3, p.PIN_6, p.PIN_7);
 
     let mut meter = Meter::new(
         adc::Adc::new(p.ADC, Irqs, adc::Config::default()),
@@ -75,12 +92,12 @@ async fn main(spawner: Spawner) {
         p.PIN_29,
     );
 
-    let mut app = App::new(display_i2c, meter, p.PIN_20).await;
+    let mut app = App::new(display_i2c, meter, p.PIN_20, p.PIN_8).await;
 
     loop {
         let delta = COUNT.load(Ordering::Relaxed);
         COUNT.store(0, Ordering::Relaxed);
-        app.scroll(delta);
+        app.scroll(delta).await;
         app.render().await;
     }
 }

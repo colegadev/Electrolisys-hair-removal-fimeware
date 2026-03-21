@@ -24,6 +24,10 @@ impl<const N: usize> Menu<N> {
         }
     }
 
+    pub fn selection(&self) -> usize {
+        self.selected
+    }
+
     pub fn scroll(&mut self, mut delta: i32) {
         let count = i32::try_from(self.options.len()).unwrap();
         let selected = i32::try_from(self.selected).unwrap();

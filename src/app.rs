@@ -2,7 +2,7 @@ use embassy_rp::{
     Peri,
     gpio::{Input, Pull},
     i2c::{Async, I2c},
-    peripherals::{I2C0, PIN_20},
+    peripherals::{I2C0, PIN_8, PIN_20},
 };
 use embedded_graphics::{
     Drawable,
@@ -25,7 +25,12 @@ use ssd1306::{
     size::DisplaySize128x64,
 };
 
-use crate::{gui::menu::Menu, meter::Meter};
+use crate::{
+    button::Button,
+    buzzer::{BUZZER_COMMAND_CHANNEL, BuzzerCommand},
+    gui::menu::Menu,
+    meter::Meter,
+};
 
 type MyDisplay<'a> = Ssd1306Async<
     I2CInterface<I2c<'a, I2C0, Async>>,
@@ -38,6 +43,7 @@ pub struct App<'a> {
     display: MyDisplay<'a>,
     meter: Meter<'a>,
     usb_sense: Input<'a>,
+    btn_ok: Button<'a>,
 
     i: usize, // debugging
 }
@@ -47,6 +53,7 @@ impl<'a> App<'a> {
         i2c: I2c<'a, I2C0, Async>,
         meter: Meter<'a>,
         usb_sense: Peri<'a, PIN_20>,
+        btn_ok: Peri<'a, PIN_8>,
     ) -> Self {
         let mut display = Ssd1306Async::new(
             I2CDisplayInterface::new(i2c),
@@ -62,17 +69,41 @@ impl<'a> App<'a> {
             display,
             meter,
             usb_sense: Input::new(usb_sense, Pull::None),
+            btn_ok: Button::new(btn_ok),
 
             i: 0,
         }
     }
 
-    pub fn scroll(&mut self, delta: i32) {
+    pub async fn scroll(&mut self, delta: i32) {
+        if delta != 0 {
+            BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::CLICK).await;
+        }
+
         self.current_view.scroll(delta);
     }
 
+    // todo rename this to tick? or split this out? idk idk
     pub async fn render(&mut self) {
         self.i += 1;
+
+        if self.btn_ok.clicked() {
+            match self.current_view.selection() {
+                0 => {
+                    // start
+                    BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::OK).await;
+                }
+                1 => {
+                    // self-test
+                    BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::OK).await;
+                }
+                2 => {
+                    // settings
+                    BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::ERROR).await;
+                }
+                _ => unreachable!(),
+            }
+        }
 
         let character_style = MonoTextStyle::new(&FONT_8X13, BinaryColor::On);
         let textbox_style = TextBoxStyleBuilder::new()
