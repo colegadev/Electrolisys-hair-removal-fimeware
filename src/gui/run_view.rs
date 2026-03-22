@@ -31,9 +31,11 @@ impl RunView {
         &mut self,
         display: &mut D,
     ) {
-        self.status = OutputHandler::run_status().await;
+        if let Some(status) = OutputHandler::try_get_run_status() {
+            self.status = status;
+        }
 
-        let mut s = ArrayString::<64>::new();
+        let mut s = ArrayString::<128>::new();
         write!(
             &mut s,
             "  {:.2} s\n\
@@ -41,8 +43,8 @@ impl RunView {
              Lye   {:.2} LU \n\
              Body  {:.2} ohm",
             self.status.duration_ms as f64 / 1000.0,
-            self.status.current_ma,
-            self.status.current_ma - self.status.measured_current_ma,
+            self.status.measured_current_ma,
+            self.status.measured_current_ma - self.status.current_ma,
             self.status.lye_units,
             self.status.body_resistance
         )

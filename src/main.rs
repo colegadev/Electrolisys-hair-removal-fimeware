@@ -107,6 +107,7 @@ async fn main(spawner: Spawner) {
             charge_pump,
             current_dac,
             meter,
+            p.PIN_16,
         )))
         .unwrap();
 

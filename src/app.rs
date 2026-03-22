@@ -131,7 +131,7 @@ impl<'a> App<'a> {
                         self.current_view = View::Run(RunView::new());
                         OutputHandler::run(RunParams {
                             lye_units: 50.0,
-                            max_current_ma: 2.0,
+                            max_current_ma: 0.8,
                             ramp_time_ms: 1000,
                         })
                         .await;

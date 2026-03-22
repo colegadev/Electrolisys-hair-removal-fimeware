@@ -1,6 +1,12 @@
 use core::fmt::Write;
 
 use arrayvec::ArrayString;
+use embassy_futures::select::{Either, select};
+use embassy_rp::{
+    Peri,
+    gpio::{Input, Pull},
+    peripherals::PIN_16,
+};
 use embassy_sync::{
     blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel, signal::Signal,
 };
@@ -57,14 +63,21 @@ pub struct OutputHandler<'a> {
     charge_pump: ChargePump<'a>,
     current_dac: CurrentDac<'a>,
     meter: Meter<'a>,
+    foot_pedal: Input<'a>,
 }
 
 impl<'a> OutputHandler<'a> {
-    pub fn new(charge_pump: ChargePump<'a>, current_dac: CurrentDac<'a>, meter: Meter<'a>) -> Self {
+    pub fn new(
+        charge_pump: ChargePump<'a>,
+        current_dac: CurrentDac<'a>,
+        meter: Meter<'a>,
+        foot_pedal: Peri<'a, PIN_16>,
+    ) -> Self {
         Self {
             charge_pump,
             current_dac,
             meter,
+            foot_pedal: Input::new(foot_pedal, Pull::Up),
         }
     }
 
@@ -139,7 +152,11 @@ impl<'a> OutputHandler<'a> {
 
     // todo abort if usb is connected
     async fn run_inner(&mut self, params: RunParams) {
-        while ABORT_RUN_CHANNEL.try_take().is_none() {
+        self.foot_pedal.wait_for_low().await;
+
+        while let Either::First(_) =
+            select(self.foot_pedal.wait_for_low(), ABORT_RUN_CHANNEL.wait()).await
+        {
             self.run_once_inner(&params).await;
         }
 
@@ -158,9 +175,11 @@ impl<'a> OutputHandler<'a> {
         let mut current = 0.0;
         let start = Instant::now();
         let mut last = Instant::now();
-        while total_lye < params.lye_units {
+        while total_lye < params.lye_units && self.foot_pedal.is_low() {
+            let measured_current = self.meter.measure_current_ma().await;
+
             let now = Instant::now();
-            total_lye += (now - last).as_millis() as f64 * current / 100.0;
+            total_lye += (now - last).as_millis() as f64 * measured_current / 100.0;
             last = now;
 
             let delta = now - start;
@@ -172,7 +191,6 @@ impl<'a> OutputHandler<'a> {
 
             self.current_dac.set_ma(current);
 
-            let measured_current = self.meter.measure_current_ma().await;
             let delta_v = self.meter.delta_voltage().await;
             let body_resistance = delta_v * 1000.0 / measured_current;
 
@@ -191,6 +209,8 @@ impl<'a> OutputHandler<'a> {
 
         self.current_dac.disable();
         self.charge_pump.disable();
+
+        self.foot_pedal.wait_for_high().await;
     }
 
     // commands
@@ -219,8 +239,8 @@ impl<'a> OutputHandler<'a> {
         BATTERY_VOLTAGE_CHANNEL.try_take()
     }
 
-    pub async fn run_status() -> RunStatus {
-        RUN_STATUS_CHANNEL.wait().await
+    pub fn try_get_run_status() -> Option<RunStatus> {
+        RUN_STATUS_CHANNEL.try_take()
     }
 
     pub fn run_aborted() -> bool {
