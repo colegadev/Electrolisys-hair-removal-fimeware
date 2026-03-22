@@ -28,8 +28,8 @@ use ssd1306::{
 use crate::{
     button::Button,
     buzzer::{BUZZER_COMMAND_CHANNEL, BuzzerCommand},
-    gui::{dialog::Dialog, menu::Menu, self_test_results::SelfTestResults},
-    output_handler::OutputHandler,
+    gui::{dialog::Dialog, menu::Menu, run_view::RunView, self_test_results::SelfTestResults},
+    output_handler::{OutputHandler, RunParams},
 };
 
 type MyDisplay<'a> = Ssd1306Async<
@@ -113,7 +113,7 @@ impl<'a> App<'a> {
 
         self.draw_battery_icon().await;
 
-        self.current_view.render(&mut self.display);
+        self.current_view.render(&mut self.display).await;
         self.display.flush().await.unwrap()
     }
 
@@ -128,6 +128,13 @@ impl<'a> App<'a> {
                         self.current_view = View::usb_connected_error();
                     } else {
                         BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::OK).await;
+                        self.current_view = View::Run(RunView::new());
+                        OutputHandler::run_once(RunParams {
+                            lye_units: 50.0,
+                            max_current_ma: 2.0,
+                            ramp_time_ms: 1000,
+                        })
+                        .await;
                     }
                 }
                 1 => {
@@ -145,6 +152,7 @@ impl<'a> App<'a> {
             View::MainMenuError(_) => {
                 self.current_view = View::main_menu();
             }
+            View::Run(_) => {}
             View::SelfTestPreamble(_) => {
                 BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::OK).await;
                 self.self_test().await;
@@ -196,6 +204,7 @@ impl<'a> App<'a> {
 enum View {
     MainMenu(Menu<3>),
     MainMenuError(Dialog),
+    Run(RunView),
     SelfTestPreamble(Dialog),
     SelfTestResults(SelfTestResults),
 }
@@ -227,11 +236,12 @@ impl View {
             View::MainMenuError(_) => {}
             View::SelfTestPreamble(_) => {}
             View::SelfTestResults(_) => {}
+            View::Run(_) => {}
         }
     }
 
-    fn render<E: core::fmt::Debug, D: DrawTarget<Color = BinaryColor, Error = E>>(
-        &self,
+    async fn render<E: core::fmt::Debug, D: DrawTarget<Color = BinaryColor, Error = E>>(
+        &mut self,
         display: &mut D,
     ) {
         match self {
@@ -239,6 +249,7 @@ impl View {
             View::MainMenuError(dialog) => dialog.render(display),
             View::SelfTestPreamble(dialog) => dialog.render(display),
             View::SelfTestResults(results) => results.render(display),
+            View::Run(run_view) => run_view.render(display).await,
         }
     }
 }

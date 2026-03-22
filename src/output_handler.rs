@@ -4,7 +4,7 @@ use arrayvec::ArrayString;
 use embassy_sync::{
     blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel, signal::Signal,
 };
-use embassy_time::{Duration, TimeoutError, Timer, WithTimeout};
+use embassy_time::{Duration, Instant, TimeoutError, Timer, WithTimeout};
 
 use crate::{
     buzzer::{BUZZER_COMMAND_CHANNEL, BuzzerCommand},
@@ -15,11 +15,40 @@ use crate::{
 };
 
 static OUTPUT_COMMAND_CHANNEL: Channel<CriticalSectionRawMutex, OutputCommand, 1> = Channel::new();
+
 static SELF_TEST_RESULT_CHANNEL: Signal<CriticalSectionRawMutex, SelfTestResults> = Signal::new();
-static BATTERY_VOLTAGE: Signal<CriticalSectionRawMutex, f64> = Signal::new();
+static BATTERY_VOLTAGE_CHANNEL: Signal<CriticalSectionRawMutex, f64> = Signal::new();
+static RUN_STATUS_CHANNEL: Signal<CriticalSectionRawMutex, RunStatus> = Signal::new();
 
 enum OutputCommand {
     SelfTest,
+    RunOnce(RunParams),
+}
+
+pub struct RunParams {
+    pub lye_units: f64,
+    pub max_current_ma: f64,
+    pub ramp_time_ms: u32,
+}
+
+pub struct RunStatus {
+    pub lye_units: f64,
+    pub current_ma: f64,
+    pub measured_current_ma: f64,
+    pub body_resistance: f64,
+    pub duration_ms: u32,
+}
+
+impl Default for RunStatus {
+    fn default() -> Self {
+        Self {
+            lye_units: 0.0,
+            current_ma: 0.0,
+            measured_current_ma: 0.0,
+            body_resistance: 0.0,
+            duration_ms: 0,
+        }
+    }
 }
 
 pub struct OutputHandler<'a> {
@@ -50,9 +79,10 @@ impl<'a> OutputHandler<'a> {
             .await
         {
             Ok(OutputCommand::SelfTest) => self.self_test_inner().await,
+            Ok(OutputCommand::RunOnce(params)) => self.run_once_inner(params).await,
             Err(TimeoutError) => {
                 // nothing to do, so let's poll the battery voltage
-                BATTERY_VOLTAGE.signal(self.meter.battery_voltage().await);
+                BATTERY_VOLTAGE_CHANNEL.signal(self.meter.battery_voltage().await);
             }
         }
     }
@@ -83,7 +113,7 @@ impl<'a> OutputHandler<'a> {
             Timer::after_millis(50).await;
             let measured_current = self.meter.measure_current_ma().await;
             let delta_v = self.meter.delta_voltage().await;
-            let computed_resistance = delta_v * 1000.0 / requested_current;
+            let computed_resistance = delta_v * 1000.0 / measured_current;
             let charge_pump_voltage = self.meter.charge_pump_voltage().await;
 
             let mut row = ArrayString::<64>::new();
@@ -105,6 +135,54 @@ impl<'a> OutputHandler<'a> {
         SELF_TEST_RESULT_CHANNEL.signal(SelfTestResults::new(voltage, sweep));
     }
 
+    // todo abort if usb is connected
+    async fn run_once_inner(&mut self, params: RunParams) {
+        self.current_dac.disable();
+        self.charge_pump.enable();
+        // not sure about this. may need to just run the charge pump constantly
+        Timer::after_millis(100).await;
+
+        BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::OK).await;
+
+        let mut total_lye = 0.0;
+        let mut current = 0.0;
+        let start = Instant::now();
+        let mut last = Instant::now();
+        while total_lye < params.lye_units {
+            let now = Instant::now();
+            total_lye += (now - last).as_millis() as f64 * current / 100.0;
+            last = now;
+
+            let delta = now - start;
+            current = if delta >= Duration::from_millis(params.ramp_time_ms.into()) {
+                params.max_current_ma
+            } else {
+                params.max_current_ma * delta.as_millis() as f64 / params.ramp_time_ms as f64
+            };
+
+            self.current_dac.set_ma(current);
+
+            let measured_current = self.meter.measure_current_ma().await;
+            let delta_v = self.meter.delta_voltage().await;
+            let body_resistance = delta_v * 1000.0 / measured_current;
+
+            RUN_STATUS_CHANNEL.signal(RunStatus {
+                lye_units: total_lye,
+                current_ma: current,
+                measured_current_ma: measured_current,
+                duration_ms: delta.as_millis().try_into().unwrap(),
+                body_resistance,
+            });
+
+            Timer::after_millis(1).await; // to give other tasks some time
+        }
+
+        BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::OK).await;
+
+        self.current_dac.disable();
+        self.charge_pump.disable();
+    }
+
     // commands
 
     pub async fn self_test() {
@@ -114,10 +192,21 @@ impl<'a> OutputHandler<'a> {
             .await;
     }
 
+    pub async fn run_once(params: RunParams) {
+        OUTPUT_COMMAND_CHANNEL
+            .sender()
+            .send(OutputCommand::RunOnce(params))
+            .await;
+    }
+
     // responses
 
     pub fn battery_voltage() -> Option<f64> {
-        BATTERY_VOLTAGE.try_take()
+        BATTERY_VOLTAGE_CHANNEL.try_take()
+    }
+
+    pub async fn run_status() -> RunStatus {
+        RUN_STATUS_CHANNEL.wait().await
     }
 
     pub async fn self_test_results() -> SelfTestResults {
