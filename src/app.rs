@@ -9,7 +9,7 @@ use embedded_graphics::{
     image::{Image, ImageDrawable},
     mono_font::{MonoTextStyle, ascii::FONT_8X13},
     pixelcolor::BinaryColor,
-    prelude::{Point, Size},
+    prelude::{DrawTarget, Point, Size},
     primitives::Rectangle,
 };
 use embedded_icon::{NewIcon, icons::iconoir::size18px};
@@ -28,7 +28,7 @@ use ssd1306::{
 use crate::{
     button::Button,
     buzzer::{BUZZER_COMMAND_CHANNEL, BuzzerCommand},
-    gui::menu::Menu,
+    gui::{dialog::Dialog, menu::Menu},
     meter::Meter,
 };
 
@@ -39,7 +39,7 @@ type MyDisplay<'a> = Ssd1306Async<
 >;
 
 pub struct App<'a> {
-    current_view: Menu<3>,
+    current_view: View,
     display: MyDisplay<'a>,
     meter: Meter<'a>,
     usb_sense: Input<'a>,
@@ -65,7 +65,7 @@ impl<'a> App<'a> {
         display.init().await.unwrap();
 
         Self {
-            current_view: Menu::new(["Start", "Self-test", "Settings"]),
+            current_view: View::main_menu(),
             display,
             meter,
             usb_sense: Input::new(usb_sense, Pull::None),
@@ -88,21 +88,7 @@ impl<'a> App<'a> {
         self.i += 1;
 
         if self.btn_ok.clicked() {
-            match self.current_view.selection() {
-                0 => {
-                    // start
-                    BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::OK).await;
-                }
-                1 => {
-                    // self-test
-                    BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::OK).await;
-                }
-                2 => {
-                    // settings
-                    BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::ERROR).await;
-                }
-                _ => unreachable!(),
-            }
+            self.click().await;
         }
 
         let character_style = MonoTextStyle::new(&FONT_8X13, BinaryColor::On);
@@ -129,13 +115,44 @@ impl<'a> App<'a> {
         self.display.flush().await.unwrap()
     }
 
+    async fn click(&mut self) {
+        match &self.current_view {
+            View::MainMenu(menu) => match menu.selection() {
+                0 => {
+                    // start
+
+                    if self.usb_connected() {
+                        BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::ERROR).await;
+                        self.current_view = View::usb_connected_error();
+                    } else {
+                        BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::OK).await;
+                    }
+                }
+                1 => {
+                    // self-test
+                    BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::OK).await;
+                }
+                2 => {
+                    // settings
+                    BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::ERROR).await;
+                    self.current_view = View::not_implemented_error();
+                }
+                _ => unreachable!(),
+            },
+            View::MainMenuError(_) => {
+                BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::OK).await;
+                self.current_view = View::main_menu();
+            }
+        }
+    }
+
     // todo this needs hysteresis
     async fn draw_battery_icon(&mut self) {
         let point = Point::new(96, 0);
 
         let bat_val = self.meter.battery_voltage().await;
 
-        if self.usb_sense.is_high() {
+        if self.usb_connected() {
             Image::new(&size18px::BatteryCharging::new(BinaryColor::On), point)
                 .draw(&mut self.display)
                 .unwrap();
@@ -152,5 +169,47 @@ impl<'a> App<'a> {
         Image::new(&size18px::BatteryEmpty::new(BinaryColor::On), point)
             .draw(&mut self.display)
             .unwrap();
+    }
+
+    fn usb_connected(&self) -> bool {
+        self.usb_sense.is_high()
+    }
+}
+
+enum View {
+    MainMenu(Menu<3>),
+    MainMenuError(Dialog),
+}
+
+impl View {
+    fn main_menu() -> Self {
+        Self::MainMenu(Menu::new(["Start", "Self-test", "Settings"]))
+    }
+
+    fn usb_connected_error() -> Self {
+        Self::MainMenuError(Dialog::new(
+            "Cannot start when USB is connected! This is for safety. *meows cutely*",
+        ))
+    }
+
+    fn not_implemented_error() -> Self {
+        Self::MainMenuError(Dialog::new("Not implemented yet *cuddles you*"))
+    }
+
+    fn scroll(&mut self, delta: i32) {
+        match self {
+            View::MainMenu(menu) => menu.scroll(delta),
+            View::MainMenuError(dialog) => {}
+        }
+    }
+
+    fn render<E: core::fmt::Debug, D: DrawTarget<Color = BinaryColor, Error = E>>(
+        &self,
+        display: &mut D,
+    ) {
+        match self {
+            View::MainMenu(menu) => menu.render(display),
+            View::MainMenuError(dialog) => dialog.render(display),
+        }
     }
 }
