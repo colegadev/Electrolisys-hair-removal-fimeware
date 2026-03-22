@@ -1,16 +1,12 @@
-use core::{array, fmt::Write};
-
-use arrayvec::ArrayString;
 use embassy_rp::{
     Peri,
     gpio::{Input, Pull},
     i2c::{Async, I2c},
     peripherals::{I2C0, PIN_8, PIN_20},
 };
-use embassy_time::Timer;
 use embedded_graphics::{
     Drawable,
-    image::{Image, ImageDrawable},
+    image::Image,
     mono_font::{MonoTextStyle, ascii::FONT_8X13},
     pixelcolor::BinaryColor,
     prelude::{DrawTarget, Point, Size},
@@ -32,14 +28,7 @@ use ssd1306::{
 use crate::{
     button::Button,
     buzzer::{BUZZER_COMMAND_CHANNEL, BuzzerCommand},
-    charge_pump::ChargePump,
-    current_dac::{CurrentDac, MAX_CURRENT_MA},
-    gui::{
-        dialog::Dialog,
-        menu::Menu,
-        self_test::{SelfTestResults, SweepPoint},
-    },
-    meter::Meter,
+    gui::{dialog::Dialog, menu::Menu, self_test_results::SelfTestResults},
     output_handler::OutputHandler,
 };
 

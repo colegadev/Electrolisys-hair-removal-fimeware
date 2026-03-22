@@ -21,7 +21,7 @@ use crate::{
     meter::Meter,
     output_handler::OutputHandler,
 };
-use defmt::{dbg, info};
+use defmt::info;
 use embassy_executor::Spawner;
 use embassy_rp::{
     adc, bind_interrupts, i2c,

@@ -3,10 +3,7 @@ use core::fmt::Write;
 use arrayvec::ArrayString;
 use embedded_graphics::{
     Drawable,
-    mono_font::{
-        MonoTextStyle,
-        ascii::{FONT_5X7, FONT_6X10},
-    },
+    mono_font::{MonoTextStyle, ascii::FONT_5X7},
     pixelcolor::BinaryColor,
     prelude::{DrawTarget, Point, Size},
     primitives::Rectangle,

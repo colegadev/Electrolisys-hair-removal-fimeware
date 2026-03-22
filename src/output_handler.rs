@@ -10,7 +10,7 @@ use crate::{
     buzzer::{BUZZER_COMMAND_CHANNEL, BuzzerCommand},
     charge_pump::ChargePump,
     current_dac::{CurrentDac, MAX_CURRENT_MA},
-    gui::self_test::{SelfTestResults, SweepPoint},
+    gui::self_test_results::{SelfTestResults, SweepPoint},
     meter::Meter,
 };
 
@@ -70,7 +70,7 @@ impl<'a> OutputHandler<'a> {
             "\tRequested current (mA)\tMeasured current (mA)\tComputed resistance (ohms)\tCharge pump voltage (V)\t",
         );
 
-        for i in 0..sweep.len() {
+        for (i, sample) in sweep.iter_mut().enumerate() {
             BUZZER_COMMAND_CHANNEL
                 .send(BuzzerCommand::new(
                     u32::try_from(i).unwrap() * 100 + 100,
@@ -96,7 +96,7 @@ impl<'a> OutputHandler<'a> {
 
             defmt::info!("{}", row.as_str());
 
-            sweep[i] = SweepPoint::new(requested_current, measured_current);
+            *sample = SweepPoint::new(requested_current, measured_current);
         }
 
         self.charge_pump.disable();

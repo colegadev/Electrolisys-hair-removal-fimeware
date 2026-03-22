@@ -1,5 +1,5 @@
 use embassy_rp::{
-    Peri, PeripheralType,
+    Peri,
     gpio::{Input, Pin, Pull},
 };
 
