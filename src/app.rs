@@ -40,6 +40,7 @@ use crate::{
         self_test::{SelfTestResults, SweepPoint},
     },
     meter::Meter,
+    output_handler::OutputHandler,
 };
 
 type MyDisplay<'a> = Ssd1306Async<
@@ -49,11 +50,9 @@ type MyDisplay<'a> = Ssd1306Async<
 >;
 
 pub struct App<'a> {
+    battery_voltage: f64,
     current_view: View,
     display: MyDisplay<'a>,
-    meter: Meter<'a>,
-    charge_pump: ChargePump<'a>,
-    current_dac: CurrentDac<'a>,
 
     usb_sense: Input<'a>,
     btn_ok: Button<'a>,
@@ -64,9 +63,6 @@ pub struct App<'a> {
 impl<'a> App<'a> {
     pub async fn new(
         i2c: I2c<'a, I2C0, Async>,
-        meter: Meter<'a>,
-        charge_pump: ChargePump<'a>,
-        current_dac: CurrentDac<'a>,
 
         usb_sense: Peri<'a, PIN_20>,
         btn_ok: Peri<'a, PIN_8>,
@@ -81,11 +77,9 @@ impl<'a> App<'a> {
         display.init().await.unwrap();
 
         Self {
+            battery_voltage: 0.0,
             current_view: View::main_menu(),
             display,
-            meter,
-            charge_pump,
-            current_dac,
 
             usb_sense: Input::new(usb_sense, Pull::None),
             btn_ok: Button::new(btn_ok),
@@ -173,58 +167,18 @@ impl<'a> App<'a> {
     }
 
     async fn self_test(&mut self) {
-        self.current_dac.disable();
-        self.charge_pump.enable();
-        Timer::after_millis(1000).await;
-        let voltage = self.meter.charge_pump_voltage().await;
-        defmt::info!("{}", voltage);
-
-        let mut sweep = [SweepPoint::empty(); 32];
-
-        defmt::info!(
-            "\tRequested current (mA)\tMeasured current (mA)\tComputed resistance (ohms)\tCharge pump voltage (V)\t",
-        );
-
-        for i in 0..sweep.len() {
-            BUZZER_COMMAND_CHANNEL
-                .send(BuzzerCommand::new(
-                    u32::try_from(i).unwrap() * 100 + 100,
-                    40,
-                ))
-                .await;
-
-            let requested_current = MAX_CURRENT_MA * i as f64 / 31.0;
-            self.current_dac.set_ma(requested_current);
-            Timer::after_millis(50).await;
-            let measured_current = self.meter.measure_current_ma().await;
-            let delta_v = self.meter.delta_voltage().await;
-            let computed_resistance = delta_v * 1000.0 / requested_current;
-            let charge_pump_voltage = self.meter.charge_pump_voltage().await;
-
-            let mut row = ArrayString::<64>::new();
-            write!(
-                &mut row,
-                "\t{:.2}\t{:.2}\t{:.2}\t{:.2}\t",
-                requested_current, measured_current, computed_resistance, charge_pump_voltage
-            )
-            .unwrap();
-
-            defmt::info!("{}", row.as_str());
-
-            sweep[i] = SweepPoint::new(requested_current, measured_current);
-        }
-
-        self.charge_pump.disable();
-        self.current_dac.disable();
-
-        self.current_view = View::SelfTestResults(SelfTestResults::new(voltage, sweep));
+        OutputHandler::self_test().await;
+        self.current_view = View::SelfTestResults(OutputHandler::self_test_results().await);
     }
 
     // todo this needs hysteresis
     async fn draw_battery_icon(&mut self) {
         let point = Point::new(96, 0);
 
-        let bat_val = self.meter.battery_voltage().await;
+        if let Some(new_bat_val) = OutputHandler::battery_voltage() {
+            self.battery_voltage = new_bat_val;
+        }
+        let bat_val = self.battery_voltage;
 
         if self.usb_connected() {
             Image::new(&size18px::BatteryCharging::new(BinaryColor::On), point)

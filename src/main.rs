@@ -8,6 +8,7 @@ mod charge_pump;
 mod current_dac;
 mod gui;
 mod meter;
+mod output_handler;
 mod pwm_helpers;
 
 use core::sync::atomic::{AtomicI32, Ordering};
@@ -18,6 +19,7 @@ use crate::{
     charge_pump::ChargePump,
     current_dac::CurrentDac,
     meter::Meter,
+    output_handler::OutputHandler,
 };
 use defmt::{dbg, info};
 use embassy_executor::Spawner;
@@ -61,6 +63,11 @@ async fn buzzer_handler(mut buzzer: Buzzer<'static>) {
     }
 }
 
+#[embassy_executor::task]
+async fn output_handler(mut output_handler: OutputHandler<'static>) {
+    output_handler.tick_forever().await;
+}
+
 #[embassy_executor::main]
 async fn main(spawner: Spawner) {
     let p = embassy_rp::init(Default::default());
@@ -95,15 +102,15 @@ async fn main(spawner: Spawner) {
 
     let current_dac = CurrentDac::new(p.PIN_9, p.PIN_10, p.PIN_11, p.PIN_12, p.PIN_13);
 
-    let mut app = App::new(
-        display_i2c,
-        meter,
-        charge_pump,
-        current_dac,
-        p.PIN_20,
-        p.PIN_8,
-    )
-    .await;
+    spawner
+        .spawn(output_handler(OutputHandler::new(
+            charge_pump,
+            current_dac,
+            meter,
+        )))
+        .unwrap();
+
+    let mut app = App::new(display_i2c, p.PIN_20, p.PIN_8).await;
 
     loop {
         let delta = COUNT.load(Ordering::Relaxed);
