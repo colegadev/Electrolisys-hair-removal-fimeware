@@ -7,10 +7,10 @@ use embassy_rp::{
 
 pub struct Meter<'a> {
     adc: Adc<'a, Async>,
-    current_sense: Peri<'a, PIN_26>,
+    current_sense: Channel<'a>,
     battery_sense: Channel<'a>,
-    output_voltage_low_sense: Peri<'a, PIN_28>,
-    output_voltage_high_sense: Peri<'a, PIN_29>,
+    output_voltage_low_sense: Channel<'a>,
+    output_voltage_high_sense: Channel<'a>,
 
     battery_avg: f64,
 }
@@ -25,10 +25,10 @@ impl<'a> Meter<'a> {
     ) -> Self {
         Self {
             adc,
-            current_sense,
+            current_sense: Channel::new_pin(current_sense, Pull::None),
             battery_sense: Channel::new_pin(battery_sense, Pull::None),
-            output_voltage_low_sense,
-            output_voltage_high_sense,
+            output_voltage_low_sense: Channel::new_pin(output_voltage_low_sense, Pull::None),
+            output_voltage_high_sense: Channel::new_pin(output_voltage_high_sense, Pull::None),
             battery_avg: 0.0,
         }
     }
@@ -48,6 +48,42 @@ impl<'a> Meter<'a> {
         self.battery_avg = avg_voltage;
 
         avg_voltage
+    }
+
+    pub async fn charge_pump_voltage(&mut self) -> f64 {
+        let val = self
+            .adc
+            .read(&mut self.output_voltage_high_sense)
+            .await
+            .unwrap();
+
+        // NOTE: based on the schematic this should be 5.7
+        // but we're using 402K resistors instead of 470K
+        // (it's what I have on hand)
+        convert_adc_to_voltage(val) * 5.02
+    }
+
+    pub async fn low_side_voltage(&mut self) -> f64 {
+        let val = self
+            .adc
+            .read(&mut self.output_voltage_low_sense)
+            .await
+            .unwrap();
+
+        // NOTE: based on the schematic this should be 5.7
+        // but we're using 402K resistors instead of 470K
+        // (it's what I have on hand)
+        convert_adc_to_voltage(val) * 5.02
+    }
+
+    pub async fn delta_voltage(&mut self) -> f64 {
+        self.charge_pump_voltage().await - self.low_side_voltage().await
+    }
+
+    pub async fn measure_current_ma(&mut self) -> f64 {
+        let val = self.adc.read(&mut self.current_sense).await.unwrap();
+
+        convert_adc_to_voltage(val) / 0.680
     }
 }
 

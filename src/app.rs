@@ -1,9 +1,13 @@
+use core::{array, fmt::Write};
+
+use arrayvec::ArrayString;
 use embassy_rp::{
     Peri,
     gpio::{Input, Pull},
     i2c::{Async, I2c},
     peripherals::{I2C0, PIN_8, PIN_20},
 };
+use embassy_time::Timer;
 use embedded_graphics::{
     Drawable,
     image::{Image, ImageDrawable},
@@ -28,7 +32,9 @@ use ssd1306::{
 use crate::{
     button::Button,
     buzzer::{BUZZER_COMMAND_CHANNEL, BuzzerCommand},
-    gui::{dialog::Dialog, menu::Menu},
+    charge_pump::ChargePump,
+    current_dac::CurrentDac,
+    gui::{dialog::Dialog, menu::Menu, self_test::SweepPoint},
     meter::Meter,
 };
 
@@ -42,6 +48,9 @@ pub struct App<'a> {
     current_view: View,
     display: MyDisplay<'a>,
     meter: Meter<'a>,
+    charge_pump: ChargePump<'a>,
+    current_dac: CurrentDac<'a>,
+
     usb_sense: Input<'a>,
     btn_ok: Button<'a>,
 
@@ -52,6 +61,9 @@ impl<'a> App<'a> {
     pub async fn new(
         i2c: I2c<'a, I2C0, Async>,
         meter: Meter<'a>,
+        charge_pump: ChargePump<'a>,
+        current_dac: CurrentDac<'a>,
+
         usb_sense: Peri<'a, PIN_20>,
         btn_ok: Peri<'a, PIN_8>,
     ) -> Self {
@@ -68,6 +80,9 @@ impl<'a> App<'a> {
             current_view: View::main_menu(),
             display,
             meter,
+            charge_pump,
+            current_dac,
+
             usb_sense: Input::new(usb_sense, Pull::None),
             btn_ok: Button::new(btn_ok),
 
@@ -131,6 +146,7 @@ impl<'a> App<'a> {
                 1 => {
                     // self-test
                     BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::OK).await;
+                    self.current_view = View::self_test_preamble();
                 }
                 2 => {
                     // settings
@@ -143,7 +159,50 @@ impl<'a> App<'a> {
                 BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::OK).await;
                 self.current_view = View::main_menu();
             }
+            View::SelfTestPreamble(_) => {
+                BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::OK).await;
+                self.self_test().await;
+            }
         }
+    }
+
+    async fn self_test(&mut self) {
+        self.current_dac.disable();
+        self.charge_pump.enable();
+        Timer::after_millis(1000).await;
+        let voltage = self.meter.charge_pump_voltage().await;
+        defmt::info!("{}", voltage);
+
+        let mut sweep = [SweepPoint::empty(); 32];
+
+        defmt::info!(
+            "\tRequested current (mA)\tMeasured current (mA)\tComputed resistance (ohms)\tCharge pump voltage (V)\t",
+        );
+
+        for i in 0..sweep.len() {
+            let requested_current = 2.3 * i as f64 / 31.0;
+            self.current_dac.set_ma(requested_current);
+            Timer::after_millis(50).await;
+            let measured_current = self.meter.measure_current_ma().await;
+            let delta_v = self.meter.delta_voltage().await;
+            let computed_resistance = delta_v * 1000.0 / requested_current;
+            let charge_pump_voltage = self.meter.charge_pump_voltage().await;
+
+            let mut row = ArrayString::<64>::new();
+            write!(
+                &mut row,
+                "\t{:.2}\t{:.2}\t{:.2}\t{:.2}\t",
+                requested_current, measured_current, computed_resistance, charge_pump_voltage
+            )
+            .unwrap();
+
+            defmt::info!("{}", row.as_str());
+
+            sweep[i] = SweepPoint::new(requested_current, measured_current);
+        }
+
+        self.charge_pump.disable();
+        self.current_dac.disable();
     }
 
     // todo this needs hysteresis
@@ -179,6 +238,7 @@ impl<'a> App<'a> {
 enum View {
     MainMenu(Menu<3>),
     MainMenuError(Dialog),
+    SelfTestPreamble(Dialog),
 }
 
 impl View {
@@ -196,10 +256,17 @@ impl View {
         Self::MainMenuError(Dialog::new("Not implemented yet *cuddles you*"))
     }
 
+    fn self_test_preamble() -> Self {
+        Self::SelfTestPreamble(Dialog::new(
+            "Connect a 1K ohm resistor between the electrode terminals, then press OK",
+        ))
+    }
+
     fn scroll(&mut self, delta: i32) {
         match self {
             View::MainMenu(menu) => menu.scroll(delta),
-            View::MainMenuError(dialog) => {}
+            View::MainMenuError(_) => {}
+            View::SelfTestPreamble(_) => {}
         }
     }
 
@@ -210,6 +277,7 @@ impl View {
         match self {
             View::MainMenu(menu) => menu.render(display),
             View::MainMenuError(dialog) => dialog.render(display),
+            View::SelfTestPreamble(dialog) => dialog.render(display),
         }
     }
 }

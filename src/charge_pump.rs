@@ -1,5 +1,7 @@
 use embassy_rp::{
     Peri,
+    gpio::{Flex, Level, Output},
+    pac::{PADS_BANK0, pads::vals::Drive},
     pwm::{ChannelAPin, ChannelBPin, Config, Pwm, SetDutyCycle, Slice},
 };
 
@@ -16,15 +18,21 @@ impl<'a> ChargePump<'a> {
         a: Peri<'a, impl ChannelAPin<T>>,
         b: Peri<'a, impl ChannelBPin<T>>,
     ) -> Self {
-        let (divider, top) = compute_pwm_divider_and_top(3000);
+        PADS_BANK0
+            .gpio(a.pin().into())
+            .modify(|w| w.set_drive(Drive::_12M_A));
+        PADS_BANK0
+            .gpio(b.pin().into())
+            .modify(|w| w.set_drive(Drive::_12M_A));
+
+        let (divider, top) = compute_pwm_divider_and_top(10000);
         let mut config = Config::default();
         config.invert_b = true;
         config.top = top;
         config.divider = divider;
         config.phase_correct = true;
         config.enable = false;
-        let mut pwm = Pwm::new_output_ab(slice, a, b, config.clone());
-        pwm.set_duty_cycle_percent(50).unwrap();
+        let pwm = Pwm::new_output_ab(slice, a, b, config.clone());
 
         Self { config, pwm }
     }
@@ -32,6 +40,7 @@ impl<'a> ChargePump<'a> {
     pub fn enable(&mut self) {
         self.config.enable = true;
         self.pwm.set_config(&self.config);
+        self.pwm.set_duty_cycle_percent(50).unwrap();
     }
 
     pub fn disable(&mut self) {

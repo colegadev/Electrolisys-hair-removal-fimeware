@@ -16,6 +16,7 @@ use crate::{
     app::App,
     buzzer::{BUZZER_COMMAND_CHANNEL, Buzzer},
     charge_pump::ChargePump,
+    current_dac::CurrentDac,
     meter::Meter,
 };
 use defmt::{dbg, info};
@@ -82,9 +83,7 @@ async fn main(spawner: Spawner) {
     config.frequency = 400_000;
     let display_i2c = i2c::I2c::new_async(p.I2C0, p.PIN_1, p.PIN_0, Irqs, config);
 
-    let mut charge_pump = ChargePump::new(p.PWM_SLICE7, p.PIN_14, p.PIN_15);
-
-    let mut meter = Meter::new(
+    let meter = Meter::new(
         adc::Adc::new(p.ADC, Irqs, adc::Config::default()),
         p.PIN_26,
         p.PIN_27,
@@ -92,7 +91,19 @@ async fn main(spawner: Spawner) {
         p.PIN_29,
     );
 
-    let mut app = App::new(display_i2c, meter, p.PIN_20, p.PIN_8).await;
+    let charge_pump = ChargePump::new(p.PWM_SLICE7, p.PIN_14, p.PIN_15);
+
+    let current_dac = CurrentDac::new(p.PIN_9, p.PIN_10, p.PIN_11, p.PIN_12, p.PIN_13);
+
+    let mut app = App::new(
+        display_i2c,
+        meter,
+        charge_pump,
+        current_dac,
+        p.PIN_20,
+        p.PIN_8,
+    )
+    .await;
 
     loop {
         let delta = COUNT.load(Ordering::Relaxed);

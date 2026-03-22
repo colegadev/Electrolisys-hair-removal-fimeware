@@ -41,10 +41,10 @@ impl<'a> CurrentDac<'a> {
     fn set_raw(&mut self, val: u8) {
         let val = val.min(0b11111); // clamp for 5 bit DAC
 
-        self.d0.set_level(((val & (1 << 4)) > 0).into());
-        self.d1.set_level(((val & (1 << 3)) > 0).into());
+        self.d4.set_level(((val & (1 << 4)) > 0).into());
+        self.d3.set_level(((val & (1 << 3)) > 0).into());
         self.d2.set_level(((val & (1 << 2)) > 0).into());
-        self.d3.set_level(((val & (1 << 1)) > 0).into());
-        self.d4.set_level(((val & 1) > 0).into());
+        self.d1.set_level(((val & (1 << 1)) > 0).into());
+        self.d0.set_level(((val & 1) > 0).into());
     }
 }
