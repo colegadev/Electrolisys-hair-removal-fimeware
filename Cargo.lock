@@ -1035,6 +1035,7 @@ dependencies = [
  "futures",
  "heapless 0.9.2",
  "log",
+ "num-traits",
  "panic-probe",
  "pio",
  "pio-proc",

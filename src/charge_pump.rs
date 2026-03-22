@@ -1,6 +1,5 @@
 use embassy_rp::{
     Peri,
-    gpio::{Flex, Level, Output},
     pac::{PADS_BANK0, pads::vals::Drive},
     pwm::{ChannelAPin, ChannelBPin, Config, Pwm, SetDutyCycle, Slice},
 };

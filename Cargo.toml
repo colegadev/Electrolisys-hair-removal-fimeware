@@ -43,6 +43,7 @@ embedded-text = "0.7.3"
 embedded-graphics = "0.8.2"
 arrayvec = { version = "0.7.6", default-features = false }
 embedded-icon = { version = "0.0.1", features = ["18px", "iconoir"] }
+num-traits = { version = "0.2.19", default-features = false }
 
 [profile.release]
 debug = 2

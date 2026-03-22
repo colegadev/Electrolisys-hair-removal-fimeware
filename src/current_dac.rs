@@ -3,6 +3,11 @@ use embassy_rp::{
     gpio::{Level, Output},
     peripherals::{PIN_9, PIN_10, PIN_11, PIN_12, PIN_13},
 };
+use num_traits::float::FloatCore;
+
+// The math says this shoudl be 2.313 but I experimentally determined this to be more accurate
+// that said, either should be fine
+pub const MAX_CURRENT_MA: f64 = 2.24;
 
 pub struct CurrentDac<'a> {
     d0: Output<'a>, // LSB
@@ -35,7 +40,7 @@ impl<'a> CurrentDac<'a> {
 
     pub fn set_ma(&mut self, val: f64) {
         // 0-31 raw value scales linearly to 0-2.3mA
-        self.set_raw((val * 31.0 / 2.3) as u8);
+        self.set_raw((val * 31.0 / MAX_CURRENT_MA).round() as u8);
     }
 
     fn set_raw(&mut self, val: u8) {

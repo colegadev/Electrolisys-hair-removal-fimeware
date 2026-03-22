@@ -33,8 +33,12 @@ use crate::{
     button::Button,
     buzzer::{BUZZER_COMMAND_CHANNEL, BuzzerCommand},
     charge_pump::ChargePump,
-    current_dac::CurrentDac,
-    gui::{dialog::Dialog, menu::Menu, self_test::SweepPoint},
+    current_dac::{CurrentDac, MAX_CURRENT_MA},
+    gui::{
+        dialog::Dialog,
+        menu::Menu,
+        self_test::{SelfTestResults, SweepPoint},
+    },
     meter::Meter,
 };
 
@@ -156,12 +160,14 @@ impl<'a> App<'a> {
                 _ => unreachable!(),
             },
             View::MainMenuError(_) => {
-                BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::OK).await;
                 self.current_view = View::main_menu();
             }
             View::SelfTestPreamble(_) => {
                 BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::OK).await;
                 self.self_test().await;
+            }
+            View::SelfTestResults(_) => {
+                self.current_view = View::main_menu();
             }
         }
     }
@@ -180,7 +186,14 @@ impl<'a> App<'a> {
         );
 
         for i in 0..sweep.len() {
-            let requested_current = 2.3 * i as f64 / 31.0;
+            BUZZER_COMMAND_CHANNEL
+                .send(BuzzerCommand::new(
+                    u32::try_from(i).unwrap() * 100 + 100,
+                    40,
+                ))
+                .await;
+
+            let requested_current = MAX_CURRENT_MA * i as f64 / 31.0;
             self.current_dac.set_ma(requested_current);
             Timer::after_millis(50).await;
             let measured_current = self.meter.measure_current_ma().await;
@@ -203,6 +216,8 @@ impl<'a> App<'a> {
 
         self.charge_pump.disable();
         self.current_dac.disable();
+
+        self.current_view = View::SelfTestResults(SelfTestResults::new(voltage, sweep));
     }
 
     // todo this needs hysteresis
@@ -239,6 +254,7 @@ enum View {
     MainMenu(Menu<3>),
     MainMenuError(Dialog),
     SelfTestPreamble(Dialog),
+    SelfTestResults(SelfTestResults),
 }
 
 impl View {
@@ -267,6 +283,7 @@ impl View {
             View::MainMenu(menu) => menu.scroll(delta),
             View::MainMenuError(_) => {}
             View::SelfTestPreamble(_) => {}
+            View::SelfTestResults(_) => {}
         }
     }
 
@@ -278,6 +295,7 @@ impl View {
             View::MainMenu(menu) => menu.render(display),
             View::MainMenuError(dialog) => dialog.render(display),
             View::SelfTestPreamble(dialog) => dialog.render(display),
+            View::SelfTestResults(results) => results.render(display),
         }
     }
 }
