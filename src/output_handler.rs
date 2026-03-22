@@ -152,12 +152,14 @@ impl<'a> OutputHandler<'a> {
 
     // todo abort if usb is connected
     async fn run_inner(&mut self, params: RunParams) {
-        self.foot_pedal.wait_for_low().await;
-
         while let Either::First(_) =
             select(self.foot_pedal.wait_for_low(), ABORT_RUN_CHANNEL.wait()).await
         {
-            self.run_once_inner(&params).await;
+            // debounce
+            Timer::after_millis(10).await;
+            if self.foot_pedal.is_low() {
+                self.run_once_inner(&params).await;
+            }
         }
 
         RUN_ABORTED_CHANNEL.signal(());
@@ -172,7 +174,6 @@ impl<'a> OutputHandler<'a> {
         BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::OK).await;
 
         let mut total_lye = 0.0;
-        let mut current = 0.0;
         let start = Instant::now();
         let mut last = Instant::now();
         while total_lye < params.lye_units && self.foot_pedal.is_low() {
@@ -183,7 +184,7 @@ impl<'a> OutputHandler<'a> {
             last = now;
 
             let delta = now - start;
-            current = if delta >= Duration::from_millis(params.ramp_time_ms.into()) {
+            let current = if delta >= Duration::from_millis(params.ramp_time_ms.into()) {
                 params.max_current_ma
             } else {
                 params.max_current_ma * delta.as_millis() as f64 / params.ramp_time_ms as f64
@@ -209,6 +210,8 @@ impl<'a> OutputHandler<'a> {
 
         self.current_dac.disable();
         self.charge_pump.disable();
+
+        Timer::after_millis(10).await; // debounce 
 
         self.foot_pedal.wait_for_high().await;
     }
