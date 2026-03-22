@@ -19,6 +19,7 @@ impl BuzzerCommand {
     pub const OK: Self = Self::new(700, 100);
     pub const ERROR: Self = Self::new(200, 100);
     pub const CLICK: Self = Self::new(100, 25);
+    pub const CANCEL: Self = Self::new(500, 50);
 
     pub const fn new(frequency_hz: u32, duration_ms: u32) -> Self {
         Self {

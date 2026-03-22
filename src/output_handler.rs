@@ -15,14 +15,16 @@ use crate::{
 };
 
 static OUTPUT_COMMAND_CHANNEL: Channel<CriticalSectionRawMutex, OutputCommand, 1> = Channel::new();
+static ABORT_RUN_CHANNEL: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 
 static SELF_TEST_RESULT_CHANNEL: Signal<CriticalSectionRawMutex, SelfTestResults> = Signal::new();
 static BATTERY_VOLTAGE_CHANNEL: Signal<CriticalSectionRawMutex, f64> = Signal::new();
 static RUN_STATUS_CHANNEL: Signal<CriticalSectionRawMutex, RunStatus> = Signal::new();
+static RUN_ABORTED_CHANNEL: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 
 enum OutputCommand {
     SelfTest,
-    RunOnce(RunParams),
+    Run(RunParams),
 }
 
 pub struct RunParams {
@@ -79,7 +81,7 @@ impl<'a> OutputHandler<'a> {
             .await
         {
             Ok(OutputCommand::SelfTest) => self.self_test_inner().await,
-            Ok(OutputCommand::RunOnce(params)) => self.run_once_inner(params).await,
+            Ok(OutputCommand::Run(params)) => self.run_inner(params).await,
             Err(TimeoutError) => {
                 // nothing to do, so let's poll the battery voltage
                 BATTERY_VOLTAGE_CHANNEL.signal(self.meter.battery_voltage().await);
@@ -136,7 +138,15 @@ impl<'a> OutputHandler<'a> {
     }
 
     // todo abort if usb is connected
-    async fn run_once_inner(&mut self, params: RunParams) {
+    async fn run_inner(&mut self, params: RunParams) {
+        while ABORT_RUN_CHANNEL.try_take().is_none() {
+            self.run_once_inner(&params).await;
+        }
+
+        RUN_ABORTED_CHANNEL.signal(());
+    }
+
+    async fn run_once_inner(&mut self, params: &RunParams) {
         self.current_dac.disable();
         self.charge_pump.enable();
         // not sure about this. may need to just run the charge pump constantly
@@ -192,11 +202,15 @@ impl<'a> OutputHandler<'a> {
             .await;
     }
 
-    pub async fn run_once(params: RunParams) {
+    pub async fn run(params: RunParams) {
         OUTPUT_COMMAND_CHANNEL
             .sender()
-            .send(OutputCommand::RunOnce(params))
+            .send(OutputCommand::Run(params))
             .await;
+    }
+
+    pub fn abort_run() {
+        ABORT_RUN_CHANNEL.signal(());
     }
 
     // responses
@@ -207,6 +221,10 @@ impl<'a> OutputHandler<'a> {
 
     pub async fn run_status() -> RunStatus {
         RUN_STATUS_CHANNEL.wait().await
+    }
+
+    pub fn run_aborted() -> bool {
+        RUN_ABORTED_CHANNEL.try_take().is_some()
     }
 
     pub async fn self_test_results() -> SelfTestResults {

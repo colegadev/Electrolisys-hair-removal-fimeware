@@ -129,7 +129,7 @@ impl<'a> App<'a> {
                     } else {
                         BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::OK).await;
                         self.current_view = View::Run(RunView::new());
-                        OutputHandler::run_once(RunParams {
+                        OutputHandler::run(RunParams {
                             lye_units: 50.0,
                             max_current_ma: 2.0,
                             ramp_time_ms: 1000,
@@ -152,7 +152,10 @@ impl<'a> App<'a> {
             View::MainMenuError(_) => {
                 self.current_view = View::main_menu();
             }
-            View::Run(_) => {}
+            View::Run(_) => {
+                OutputHandler::abort_run();
+                BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::CANCEL).await;
+            }
             View::SelfTestPreamble(_) => {
                 BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::OK).await;
                 self.self_test().await;
@@ -249,7 +252,13 @@ impl View {
             View::MainMenuError(dialog) => dialog.render(display),
             View::SelfTestPreamble(dialog) => dialog.render(display),
             View::SelfTestResults(results) => results.render(display),
-            View::Run(run_view) => run_view.render(display).await,
+            View::Run(run_view) => {
+                if OutputHandler::run_aborted() {
+                    *self = View::main_menu();
+                } else {
+                    run_view.render(display).await;
+                }
+            }
         }
     }
 }
