@@ -232,11 +232,11 @@ impl<'a> App<'a> {
             Image::new(&size18px::Battery50::new(BinaryColor::On), point)
                 .draw(&mut self.display)
                 .unwrap();
+        } else {
+            Image::new(&size18px::BatteryEmpty::new(BinaryColor::On), point)
+                .draw(&mut self.display)
+                .unwrap();
         }
-
-        Image::new(&size18px::BatteryEmpty::new(BinaryColor::On), point)
-            .draw(&mut self.display)
-            .unwrap();
     }
 
     fn usb_connected(&self) -> bool {
