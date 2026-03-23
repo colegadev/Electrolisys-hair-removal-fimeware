@@ -436,6 +436,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "48c757948c5ede0e46177b7add2e67155f70e33c07fea8284df6576da70b3719"
 
 [[package]]
+name = "ekv"
+version = "1.0.0"
+source = "git+https://github.com/embassy-rs/ekv#86bb3ea4b3f4c78238e4460bd1c15f25f9035660"
+dependencies = [
+ "embassy-sync",
+ "heapless 0.8.0",
+]
+
+[[package]]
 name = "embassy-embedded-hal"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1016,6 +1025,7 @@ dependencies = [
  "cortex-m-rt",
  "defmt",
  "defmt-rtt",
+ "ekv",
  "embassy-embedded-hal",
  "embassy-executor",
  "embassy-futures",
@@ -1029,6 +1039,7 @@ dependencies = [
  "embedded-hal-bus",
  "embedded-icon",
  "embedded-io-async 0.7.0",
+ "embedded-storage",
  "embedded-text",
  "fixed",
  "fixed-macro",

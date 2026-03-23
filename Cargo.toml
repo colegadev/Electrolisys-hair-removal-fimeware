@@ -31,7 +31,6 @@ embedded-hal-1 = { package = "embedded-hal", version = "=1.0.0" }
 embedded-hal-async = "1.0.0"
 embedded-hal-bus = { version = "0.3.0", features = ["async"] }
 embedded-io-async = { version = "0.7.0", features = ["defmt"] }
-#embedded-storage = { version = "0.3" }
 static_cell = "2"
 portable-atomic = { version = "1.13", features = ["critical-section"] }
 log = "0.4"
@@ -44,6 +43,8 @@ embedded-graphics = "0.8.2"
 arrayvec = { version = "0.7.6", default-features = false }
 embedded-icon = { version = "0.0.1", features = ["18px", "iconoir"] }
 num-traits = { version = "0.2.19", default-features = false }
+ekv = {git = "https://github.com/embassy-rs/ekv"} # git version needed for embassy 0.7
+embedded-storage = "0.3.1"
 
 [profile.release]
 debug = 2

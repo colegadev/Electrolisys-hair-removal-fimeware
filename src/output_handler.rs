@@ -36,7 +36,7 @@ enum OutputCommand {
 pub struct RunParams {
     pub lye_units: f64,
     pub max_current_ma: f64,
-    pub ramp_time_ms: u32,
+    pub ramp_time_ms: u16,
 }
 
 pub struct RunStatus {

@@ -16,6 +16,5 @@ MEMORY {
     /* SCRATCH_A: ORIGIN = 0x20040000, LENGTH = 4K    */
     /* SCRATCH_B: ORIGIN = 0x20041000, LENGTH = 4K    */
 }
-__flash_size = 8388608;
-__storage_flash_size = 2097152;
+
 __storage_flash_offset = ORIGIN(STORAGE) - ORIGIN(BOOT2);

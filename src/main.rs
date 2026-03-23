@@ -10,6 +10,7 @@ mod gui;
 mod meter;
 mod output_handler;
 mod pwm_helpers;
+mod settings;
 
 use core::sync::atomic::{AtomicI32, Ordering};
 
@@ -20,11 +21,13 @@ use crate::{
     current_dac::CurrentDac,
     meter::Meter,
     output_handler::OutputHandler,
+    settings::SettingsStore,
 };
-use defmt::info;
 use embassy_executor::Spawner;
 use embassy_rp::{
-    adc, bind_interrupts, i2c,
+    adc, bind_interrupts,
+    flash::Flash,
+    i2c,
     peripherals::{I2C0, PIO0},
     pio,
     pio_programs::rotary_encoder::{Direction, PioEncoder, PioEncoderProgram},
@@ -64,6 +67,11 @@ async fn buzzer_handler(mut buzzer: Buzzer<'static>) {
 }
 
 #[embassy_executor::task]
+async fn store_handler(store: SettingsStore<'static>) {
+    store.tick_forever().await;
+}
+
+#[embassy_executor::task]
 async fn output_handler(mut output_handler: OutputHandler<'static>) {
     output_handler.tick_forever().await;
 }
@@ -72,11 +80,13 @@ async fn output_handler(mut output_handler: OutputHandler<'static>) {
 async fn main(spawner: Spawner) {
     let p = embassy_rp::init(Default::default());
 
-    info!("Hello World! {}", embassy_rp::clocks::clk_sys_freq());
-
     let pio::Pio {
         mut common, sm0, ..
     } = pio::Pio::new(p.PIO0, Irqs);
+
+    let flash = Flash::new_blocking(p.FLASH);
+    let store = SettingsStore::new(flash).await;
+    spawner.spawn(store_handler(store)).unwrap();
 
     let prg = PioEncoderProgram::new(&mut common);
     let rotary_encoder = PioEncoder::new(&mut common, sm0, p.PIN_2, p.PIN_3, &prg);

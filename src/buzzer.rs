@@ -17,6 +17,7 @@ pub struct BuzzerCommand {
 
 impl BuzzerCommand {
     pub const OK: Self = Self::new(700, 100);
+    pub const ACCEPT: Self = Self::new(1400, 250);
     pub const ERROR: Self = Self::new(200, 100);
     pub const CLICK: Self = Self::new(100, 25);
     pub const CANCEL: Self = Self::new(500, 50);
