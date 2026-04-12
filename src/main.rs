@@ -108,7 +108,8 @@ async fn main(spawner: Spawner) {
         p.PIN_29,
     );
 
-    let charge_pump = ChargePump::new(p.PWM_SLICE7, p.PIN_14, p.PIN_15);
+    // bodging in pwm1 cause I killed pin 14
+    let charge_pump = ChargePump::new(p.PWM_SLICE1, p.PIN_18, p.PIN_19);
 
     let current_dac = CurrentDac::new(p.PIN_9, p.PIN_10, p.PIN_11, p.PIN_12, p.PIN_13);
 

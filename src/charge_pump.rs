@@ -24,7 +24,7 @@ impl<'a> ChargePump<'a> {
             .gpio(b.pin().into())
             .modify(|w| w.set_drive(Drive::_12M_A));
 
-        let (divider, top) = compute_pwm_divider_and_top(10000);
+        let (divider, top) = compute_pwm_divider_and_top(10_000);
         let mut config = Config::default();
         config.invert_b = true;
         config.top = top;
