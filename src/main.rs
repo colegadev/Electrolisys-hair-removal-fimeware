@@ -1,6 +1,7 @@
 #![no_std]
 #![no_main]
 
+mod ads1015;
 mod app;
 mod button;
 mod buzzer;
@@ -15,6 +16,7 @@ mod settings;
 use core::sync::atomic::{AtomicI32, Ordering};
 
 use crate::{
+    ads1015::Ads1015Meter,
     app::App,
     buzzer::{BUZZER_COMMAND_CHANNEL, Buzzer},
     charge_pump::ChargePump,
@@ -27,8 +29,8 @@ use embassy_executor::Spawner;
 use embassy_rp::{
     adc, bind_interrupts,
     flash::Flash,
-    i2c,
-    peripherals::{I2C0, PIO0},
+    i2c::{self, I2c},
+    peripherals::{I2C0, I2C1, PIO0},
     pio,
     pio_programs::rotary_encoder::{Direction, PioEncoder, PioEncoderProgram},
 };
@@ -38,6 +40,7 @@ use {defmt_rtt as _, panic_probe as _};
 
 bind_interrupts!(struct Irqs {
     I2C0_IRQ => i2c::InterruptHandler<I2C0>;
+        I2C1_IRQ => i2c::InterruptHandler<I2C1>;
     PIO0_IRQ_0 => pio::InterruptHandler<PIO0>;
     ADC_IRQ_FIFO => adc::InterruptHandler;
 });
@@ -100,18 +103,14 @@ async fn main(spawner: Spawner) {
     config.frequency = 400_000;
     let display_i2c = i2c::I2c::new_async(p.I2C0, p.PIN_1, p.PIN_0, Irqs, config);
 
-    let meter = Meter::new(
-        adc::Adc::new(p.ADC, Irqs, adc::Config::default()),
-        p.PIN_26,
-        p.PIN_27,
-        p.PIN_28,
-        p.PIN_29,
-    );
+    // dac & adc on i2c
+    let control_i2c = I2c::new_async(p.I2C1, p.PIN_11, p.PIN_10, Irqs, i2c::Config::default());
 
-    // bodging in pwm1 cause I killed pin 14
-    let charge_pump = ChargePump::new(p.PWM_SLICE1, p.PIN_18, p.PIN_19);
+    let meter = Meter::new(control_i2c);
 
-    let current_dac = CurrentDac::new(p.PIN_9, p.PIN_10, p.PIN_11, p.PIN_12, p.PIN_13);
+    let charge_pump = ChargePump::new(p.PWM_SLICE7, p.PIN_14, p.PIN_15);
+
+    let current_dac = CurrentDac::new(p.PIN_20, p.PIN_21, p.PIN_22, p.PIN_23, p.PIN_24);
 
     spawner
         .spawn(output_handler(OutputHandler::new(
@@ -122,7 +121,7 @@ async fn main(spawner: Spawner) {
         )))
         .unwrap();
 
-    let mut app = App::new(display_i2c, p.PIN_20, p.PIN_8).await;
+    let mut app = App::new(display_i2c, p.PIN_25, p.PIN_8).await;
 
     loop {
         let delta = COUNT.load(Ordering::Relaxed);

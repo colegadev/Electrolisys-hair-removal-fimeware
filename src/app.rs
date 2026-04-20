@@ -5,7 +5,7 @@ use embassy_rp::{
     Peri,
     gpio::{Input, Pull},
     i2c::{Async, I2c},
-    peripherals::{I2C0, PIN_8, PIN_20},
+    peripherals::{I2C0, PIN_8, PIN_20, PIN_25, PIN_26},
 };
 use embedded_graphics::{
     Drawable,
@@ -60,7 +60,7 @@ impl<'a> App<'a> {
     pub async fn new(
         i2c: I2c<'a, I2C0, Async>,
 
-        usb_sense: Peri<'a, PIN_20>,
+        usb_sense: Peri<'a, PIN_25>, // todo 26
         btn_ok: Peri<'a, PIN_8>,
     ) -> Self {
         let mut display = Ssd1306Async::new(

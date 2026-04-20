@@ -1,79 +1,45 @@
+use ads1x1x::{
+    Ads1x1x, FullScaleRange, TargetAddr,
+    channel::{SingleA0, SingleA1, SingleA2, SingleA3},
+    ic::{Ads1015, Resolution12Bit},
+    mode::OneShot,
+};
 use embassy_rp::{
     Peri,
-    adc::{Adc, Async, Channel},
+    adc::{Adc, Channel},
     gpio::Pull,
-    peripherals::{PIN_26, PIN_27, PIN_28, PIN_29},
+    i2c::{Async, I2c},
+    peripherals::{I2C1, PIN_26, PIN_27, PIN_28, PIN_29},
 };
+use nb::block;
+
+const SCALE: f64 = 4.096 / 2047.0; // volts per diff
 
 pub struct Meter<'a> {
-    adc: Adc<'a, Async>,
-    current_sense: Channel<'a>,
-    battery_sense: Channel<'a>,
-    output_voltage_low_sense: Channel<'a>,
-    output_voltage_high_sense: Channel<'a>,
-
-    battery_avg: f64,
+    adc: Ads1x1x<I2c<'a, I2C1, Async>, Ads1015, Resolution12Bit, OneShot>,
 }
 
 impl<'a> Meter<'a> {
-    pub fn new(
-        adc: Adc<'a, Async>,
-        current_sense: Peri<'a, PIN_26>,
-        battery_sense: Peri<'a, PIN_27>,
-        output_voltage_low_sense: Peri<'a, PIN_28>,
-        output_voltage_high_sense: Peri<'a, PIN_29>,
-    ) -> Self {
-        Self {
-            adc,
-            current_sense: Channel::new_pin(current_sense, Pull::None),
-            battery_sense: Channel::new_pin(battery_sense, Pull::None),
-            output_voltage_low_sense: Channel::new_pin(output_voltage_low_sense, Pull::None),
-            output_voltage_high_sense: Channel::new_pin(output_voltage_high_sense, Pull::None),
-            battery_avg: 0.0,
-        }
+    pub fn new(i2c: I2c<'a, I2C1, Async>) -> Self {
+        let mut adc = Ads1x1x::new_ads1015(i2c, TargetAddr::Gnd);
+        adc.set_full_scale_range(FullScaleRange::Within4_096V)
+            .unwrap();
+        Self { adc }
     }
 
     pub async fn battery_voltage(&mut self) -> f64 {
-        let val = self.adc.read(&mut self.battery_sense).await.unwrap();
-        let instant_voltage = convert_adc_to_voltage(val) * 2.0;
-
-        let avg_voltage = if (self.battery_avg - instant_voltage).abs() > 0.1 {
-            instant_voltage
-        } else {
-            // geometric averaging
-            // rp2040 ADC has a ton of noise
-            self.battery_avg * 0.99 + instant_voltage * 0.01
-        };
-
-        self.battery_avg = avg_voltage;
-
-        avg_voltage
+        let val = block!(self.adc.read(SingleA1)).unwrap();
+        val as f64 * 2.0 * SCALE
     }
 
     pub async fn charge_pump_voltage(&mut self) -> f64 {
-        let val = self
-            .adc
-            .read(&mut self.output_voltage_high_sense)
-            .await
-            .unwrap();
-
-        // NOTE: based on the schematic this should be 5.7
-        // but we're using 402K resistors instead of 470K
-        // (it's what I have on hand)
-        convert_adc_to_voltage(val) * 5.02
+        let val = block!(self.adc.read(SingleA3)).unwrap();
+        val as f64 * 5.7 * SCALE
     }
 
     pub async fn low_side_voltage(&mut self) -> f64 {
-        let val = self
-            .adc
-            .read(&mut self.output_voltage_low_sense)
-            .await
-            .unwrap();
-
-        // NOTE: based on the schematic this should be 5.7
-        // but we're using 402K resistors instead of 470K
-        // (it's what I have on hand)
-        convert_adc_to_voltage(val) * 5.02
+        let val = block!(self.adc.read(SingleA2)).unwrap();
+        val as f64 * 5.7 * SCALE
     }
 
     pub async fn delta_voltage(&mut self) -> f64 {
@@ -81,12 +47,7 @@ impl<'a> Meter<'a> {
     }
 
     pub async fn measure_current_ma(&mut self) -> f64 {
-        let val = self.adc.read(&mut self.current_sense).await.unwrap();
-
-        convert_adc_to_voltage(val) / 0.680
+        let val = block!(self.adc.read(SingleA0)).unwrap();
+        val as f64 / 0.680 * SCALE
     }
-}
-
-fn convert_adc_to_voltage(val: u16) -> f64 {
-    val as f64 * 3.3 / 4095.0
 }

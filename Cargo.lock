@@ -9,6 +9,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
+name = "ads1x1x"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4c907ad7732d7d83dafc84f0d9a0909072e86137de28aa97beeb421ef8b648c6"
+dependencies = [
+ "embedded-hal 1.0.0",
+ "nb 1.1.0",
+]
+
+[[package]]
 name = "ahash"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1020,6 +1030,7 @@ dependencies = [
 name = "hair-electrolysis-machine-software"
 version = "0.1.0"
 dependencies = [
+ "ads1x1x",
  "arrayvec",
  "cortex-m",
  "cortex-m-rt",
@@ -1046,6 +1057,7 @@ dependencies = [
  "futures",
  "heapless 0.9.2",
  "log",
+ "nb 1.1.0",
  "num-traits",
  "panic-probe",
  "pio",

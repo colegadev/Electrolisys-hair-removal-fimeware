@@ -1,7 +1,7 @@
 use embassy_rp::{
     Peri,
     gpio::{Level, Output},
-    peripherals::{PIN_9, PIN_10, PIN_11, PIN_12, PIN_13},
+    peripherals::{PIN_9, PIN_10, PIN_11, PIN_12, PIN_13, PIN_20, PIN_21, PIN_22, PIN_23, PIN_24},
 };
 use num_traits::float::FloatCore;
 
@@ -19,11 +19,11 @@ pub struct CurrentDac<'a> {
 
 impl<'a> CurrentDac<'a> {
     pub fn new(
-        d0: Peri<'a, PIN_9>,
-        d1: Peri<'a, PIN_10>,
-        d2: Peri<'a, PIN_11>,
-        d3: Peri<'a, PIN_12>,
-        d4: Peri<'a, PIN_13>,
+        d0: Peri<'a, PIN_20>,
+        d1: Peri<'a, PIN_21>,
+        d2: Peri<'a, PIN_22>,
+        d3: Peri<'a, PIN_23>,
+        d4: Peri<'a, PIN_24>,
     ) -> Self {
         Self {
             d0: Output::new(d0, Level::Low),
