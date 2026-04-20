@@ -16,7 +16,6 @@ mod settings;
 use core::sync::atomic::{AtomicI32, Ordering};
 
 use crate::{
-    ads1015::Ads1015Meter,
     app::App,
     buzzer::{BUZZER_COMMAND_CHANNEL, Buzzer},
     charge_pump::ChargePump,

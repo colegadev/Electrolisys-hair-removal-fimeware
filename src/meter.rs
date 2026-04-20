@@ -1,45 +1,36 @@
-use ads1x1x::{
-    Ads1x1x, FullScaleRange, TargetAddr,
-    channel::{SingleA0, SingleA1, SingleA2, SingleA3},
-    ic::{Ads1015, Resolution12Bit},
-    mode::OneShot,
-};
 use embassy_rp::{
-    Peri,
-    adc::{Adc, Channel},
-    gpio::Pull,
     i2c::{Async, I2c},
-    peripherals::{I2C1, PIN_26, PIN_27, PIN_28, PIN_29},
+    peripherals::I2C1,
 };
-use nb::block;
 
-const SCALE: f64 = 4.096 / 2047.0; // volts per diff
+use crate::ads1015::{Ads1015, Channel, Range};
 
 pub struct Meter<'a> {
-    adc: Ads1x1x<I2c<'a, I2C1, Async>, Ads1015, Resolution12Bit, OneShot>,
+    adc: Ads1015<I2c<'a, I2C1, Async>>,
 }
 
 impl<'a> Meter<'a> {
     pub fn new(i2c: I2c<'a, I2C1, Async>) -> Self {
-        let mut adc = Ads1x1x::new_ads1015(i2c, TargetAddr::Gnd);
-        adc.set_full_scale_range(FullScaleRange::Within4_096V)
-            .unwrap();
+        let adc = Ads1015::new(i2c);
         Self { adc }
     }
 
     pub async fn battery_voltage(&mut self) -> f64 {
-        let val = block!(self.adc.read(SingleA1)).unwrap();
-        val as f64 * 2.0 * SCALE
+        let range = Range::V2_048;
+        let val = self.adc.read_channel(Channel::A1, range).await.unwrap();
+        val as f64 * 2.0 * range.scale()
     }
 
     pub async fn charge_pump_voltage(&mut self) -> f64 {
-        let val = block!(self.adc.read(SingleA3)).unwrap();
-        val as f64 * 5.7 * SCALE
+        let range = Range::V4_096;
+        let val = self.adc.read_channel(Channel::A3, range).await.unwrap();
+        val as f64 * 5.7 * range.scale()
     }
 
     pub async fn low_side_voltage(&mut self) -> f64 {
-        let val = block!(self.adc.read(SingleA2)).unwrap();
-        val as f64 * 5.7 * SCALE
+        let range = Range::V4_096;
+        let val = self.adc.read_channel(Channel::A2, range).await.unwrap();
+        val as f64 * 5.7 * range.scale()
     }
 
     pub async fn delta_voltage(&mut self) -> f64 {
@@ -47,7 +38,8 @@ impl<'a> Meter<'a> {
     }
 
     pub async fn measure_current_ma(&mut self) -> f64 {
-        let val = block!(self.adc.read(SingleA0)).unwrap();
-        val as f64 / 0.680 * SCALE
+        let range = Range::V2_048;
+        let val = self.adc.read_channel(Channel::A0, range).await.unwrap();
+        val as f64 / 0.680 * range.scale()
     }
 }

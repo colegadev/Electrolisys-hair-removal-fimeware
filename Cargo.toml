@@ -2,7 +2,7 @@
 edition = "2024"
 name = "hair-electrolysis-machine-software"
 version = "0.1.0"
-authors = ["Stephen D <webmaster@scd31.com>"]
+authors = ["n3tcat <webmaster@scd31.com>"]
 #rust-version = "stable"
 
 [dependencies]
@@ -45,8 +45,6 @@ embedded-icon = { version = "0.0.1", features = ["18px", "iconoir"] }
 num-traits = { version = "0.2.19", default-features = false }
 ekv = {git = "https://github.com/embassy-rs/ekv"} # git version needed for embassy 0.7
 embedded-storage = "0.3.1"
-ads1x1x = "0.3.0"
-nb = "1.1.0"
 
 [profile.release]
 debug = 2
