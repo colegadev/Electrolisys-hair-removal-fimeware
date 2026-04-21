@@ -268,7 +268,7 @@ impl View {
 
     fn self_test_preamble() -> Self {
         Self::SelfTestPreamble(Dialog::new(
-            "Connect a 1K ohm resistor between the electrode terminals, then press OK",
+            "Disconnect the probe from the body of the device, then press OK",
         ))
     }
 
