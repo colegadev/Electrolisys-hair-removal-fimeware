@@ -11,6 +11,8 @@ use embassy_sync::{
     blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel, signal::Signal,
 };
 use embassy_time::{Duration, Instant, TimeoutError, Timer, WithTimeout};
+use micromath::F32Ext;
+use pio::ArrayVec;
 
 use crate::{
     buzzer::{BUZZER_COMMAND_CHANNEL, BuzzerCommand},
@@ -173,6 +175,20 @@ impl<'a> OutputHandler<'a> {
 
         BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::OK).await;
 
+        let mut ramp_down_start_lye_units =
+            params.lye_units - params.ramp_time_ms as f64 * params.max_current_ma / 2.0 / 100.0;
+        if ramp_down_start_lye_units < params.lye_units / 2.0 {
+            // if the amount of lye requested is small, we ramp straight up and then immediately ramp down
+            ramp_down_start_lye_units = params.lye_units / 2.0;
+        }
+
+        let mut debugger = Debugger::new();
+
+        // prevents ramp-down from increasing current
+        // also allows us to keep track of the initial start current of ramp-down
+        let mut max_rampdown_current = 0.0;
+        let mut top_current = 0.0;
+
         let mut total_lye = 0.0;
         let start = Instant::now();
         let mut last = Instant::now();
@@ -184,12 +200,34 @@ impl<'a> OutputHandler<'a> {
             last = now;
 
             let delta = now - start;
-            let current = if delta >= Duration::from_millis(params.ramp_time_ms.into()) {
+            let current = if total_lye > params.lye_units {
+                0.0
+            } else if total_lye > ramp_down_start_lye_units {
+                // ramp-down
+                let current = (((top_current / params.max_current_ma)
+                    * (top_current / (params.lye_units - ramp_down_start_lye_units)
+                        * (params.lye_units - total_lye))) as f32)
+                    .sqrt()
+                    .min(max_rampdown_current as f32) as f64;
+
+                max_rampdown_current = current;
+
+                current
+            } else if delta >= Duration::from_millis(params.ramp_time_ms.into()) {
+                // steady state
                 params.max_current_ma
             } else {
-                params.max_current_ma * delta.as_millis() as f64 / params.ramp_time_ms as f64
+                // ramp-up
+                let current =
+                    params.max_current_ma * delta.as_millis() as f64 / params.ramp_time_ms as f64;
+
+                top_current = current;
+                max_rampdown_current = current;
+
+                current
             };
 
+            debugger.push(current, total_lye);
             self.current_dac.set_ma(current).await;
 
             let delta_v = self.meter.delta_voltage().await;
@@ -211,7 +249,9 @@ impl<'a> OutputHandler<'a> {
         self.current_dac.disable().await;
         self.charge_pump.disable();
 
-        Timer::after_millis(10).await; // debounce 
+        debugger.print();
+
+        Timer::after_millis(10).await; // debounce
 
         self.foot_pedal.wait_for_high().await;
     }
@@ -253,4 +293,35 @@ impl<'a> OutputHandler<'a> {
     pub async fn self_test_results() -> SelfTestResults {
         SELF_TEST_RESULT_CHANNEL.wait().await
     }
+}
+
+struct Debugger {
+    points: ArrayVec<DebugPoint, 2048>,
+}
+
+impl Debugger {
+    pub fn new() -> Self {
+        Self {
+            points: ArrayVec::new(),
+        }
+    }
+
+    pub fn push(&mut self, current_ma: f64, lye_amount: f64) {
+        self.points.push(DebugPoint {
+            current_ma,
+            lye_amount,
+        })
+    }
+
+    pub fn print(&self) {
+        defmt::info!("\tstep\tcurrent (ma)\tlye (LU)\t");
+        for (i, p) in self.points.iter().enumerate() {
+            defmt::info!("\t{}\t{}\t{}\t", i, p.current_ma, p.lye_amount);
+        }
+    }
+}
+
+struct DebugPoint {
+    current_ma: f64,
+    lye_amount: f64,
 }
