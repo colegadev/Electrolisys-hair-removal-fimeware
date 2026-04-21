@@ -13,7 +13,7 @@ impl Channel {
     fn bits(self) -> u16 {
         match self {
             Channel::A0 => 0b100,
-            Channel::A1 => 0b010,
+            Channel::A1 => 0b101,
             Channel::A2 => 0b110,
             Channel::A3 => 0b111,
         }
@@ -26,6 +26,17 @@ enum Register {
     Config,
     LoThres,
     HiThres,
+}
+
+impl From<Register> for u8 {
+    fn from(value: Register) -> Self {
+        match value {
+            Register::Conversion => 0,
+            Register::Config => 1,
+            Register::LoThres => 2,
+            Register::HiThres => 3,
+        }
+    }
 }
 
 #[allow(dead_code)]
@@ -57,12 +68,12 @@ pub enum Range {
 impl Range {
     fn bits(self) -> u16 {
         match self {
-            Range::V6_144 => todo!(),
-            Range::V4_096 => todo!(),
-            Range::V2_048 => todo!(),
-            Range::V1_024 => todo!(),
-            Range::V0_512 => todo!(),
-            Range::V0_256 => todo!(),
+            Range::V6_144 => 0b000,
+            Range::V4_096 => 0b001,
+            Range::V2_048 => 0b010,
+            Range::V1_024 => 0b011,
+            Range::V0_512 => 0b100,
+            Range::V0_256 => 0b101,
         }
     }
 
@@ -128,17 +139,6 @@ struct ConfigRegister {
     data_rate: DataRate,
 }
 
-impl From<Register> for u8 {
-    fn from(value: Register) -> Self {
-        match value {
-            Register::Conversion => 0,
-            Register::Config => 1,
-            Register::LoThres => 2,
-            Register::HiThres => 3,
-        }
-    }
-}
-
 pub struct Ads1015<I2C: I2c> {
     i2c: I2C,
 }
@@ -178,7 +178,8 @@ impl<I2C: I2c> Ads1015<I2C> {
         self.set_register_for_reading(Register::Conversion).await?;
         self.i2c.read(ADDR, &mut bytes).await?;
 
-        Ok(u16::from_be_bytes([bytes[0], bytes[1]]))
+        let val = u16::from_be_bytes(bytes) >> 4;
+        Ok(val)
     }
 
     async fn set_register_for_reading(&mut self, register: Register) -> Result<(), I2C::Error> {

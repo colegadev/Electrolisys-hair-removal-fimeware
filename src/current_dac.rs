@@ -8,7 +8,9 @@ use num_traits::float::FloatCore;
 
 use crate::mcp4725::Mcp4725;
 
-pub const MAX_CURRENT_MA: f64 = 2.2426;
+// theoretical 2.2426
+// experimentally determined below
+pub const MAX_CURRENT_MA: f64 = 2.426;
 
 type MyDevice<'a> = I2cDevice<'a, CriticalSectionRawMutex, I2c<'a, I2C1, Async>>;
 

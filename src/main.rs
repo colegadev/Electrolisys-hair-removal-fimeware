@@ -112,8 +112,8 @@ async fn main(spawner: Spawner) {
         Mutex<CriticalSectionRawMutex, I2c<'static, I2C1, i2c::Async>>,
     > = StaticCell::new();
     let control_i2c_bus = CONTROL_I2C_BUS.init(Mutex::new(control_i2c));
-    let adc_i2c = I2cDevice::new(control_i2c_bus);
-    let dac_i2c = I2cDevice::new(control_i2c_bus);
+    let adc_i2c = I2cDevice::new(&*control_i2c_bus);
+    let dac_i2c = I2cDevice::new(&*control_i2c_bus);
 
     let meter = Meter::new(adc_i2c);
     let current_dac = CurrentDac::new(dac_i2c);
