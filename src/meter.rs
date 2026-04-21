@@ -1,16 +1,20 @@
+use embassy_embedded_hal::shared_bus::asynch::i2c::I2cDevice;
 use embassy_rp::{
     i2c::{Async, I2c},
     peripherals::I2C1,
 };
+use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 
 use crate::ads1015::{Ads1015, Channel, Range};
 
+type MyDevice<'a> = I2cDevice<'a, CriticalSectionRawMutex, I2c<'a, I2C1, Async>>;
+
 pub struct Meter<'a> {
-    adc: Ads1015<I2c<'a, I2C1, Async>>,
+    adc: Ads1015<MyDevice<'a>>,
 }
 
 impl<'a> Meter<'a> {
-    pub fn new(i2c: I2c<'a, I2C1, Async>) -> Self {
+    pub fn new(i2c: MyDevice<'a>) -> Self {
         let adc = Ads1015::new(i2c);
         Self { adc }
     }

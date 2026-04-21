@@ -20,6 +20,7 @@ impl Channel {
     }
 }
 
+#[allow(dead_code)]
 enum Register {
     Conversion,
     Config,
@@ -27,6 +28,7 @@ enum Register {
     HiThres,
 }
 
+#[allow(dead_code)]
 enum OpStatus {
     NoEffect,
     StartConversion,
@@ -41,6 +43,7 @@ impl OpStatus {
     }
 }
 
+#[allow(dead_code)]
 #[derive(Copy, Clone)]
 pub enum Range {
     V6_144,
@@ -78,6 +81,7 @@ impl Range {
     }
 }
 
+#[allow(dead_code)]
 enum Mode {
     Continuous,
     SingleShot,
@@ -92,6 +96,7 @@ impl Mode {
     }
 }
 
+#[allow(dead_code)]
 enum DataRate {
     SPS128,
     SPS250,
@@ -139,7 +144,7 @@ pub struct Ads1015<I2C: I2c> {
 }
 
 impl<I2C: I2c> Ads1015<I2C> {
-    pub fn new<'a>(i2c: I2C) -> Self {
+    pub fn new(i2c: I2C) -> Self {
         Self { i2c }
     }
 

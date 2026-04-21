@@ -103,7 +103,7 @@ impl<'a> OutputHandler<'a> {
     }
 
     async fn self_test_inner(&mut self) {
-        self.current_dac.disable();
+        self.current_dac.disable().await;
         self.charge_pump.enable();
         Timer::after_millis(1000).await;
         let voltage = self.meter.charge_pump_voltage().await;
@@ -124,7 +124,7 @@ impl<'a> OutputHandler<'a> {
                 .await;
 
             let requested_current = MAX_CURRENT_MA * i as f64 / 31.0;
-            self.current_dac.set_ma(requested_current);
+            self.current_dac.set_ma(requested_current).await;
             Timer::after_millis(50).await;
             let measured_current = self.meter.measure_current_ma().await;
             let delta_v = self.meter.delta_voltage().await;
@@ -145,7 +145,7 @@ impl<'a> OutputHandler<'a> {
         }
 
         self.charge_pump.disable();
-        self.current_dac.disable();
+        self.current_dac.disable().await;
 
         SELF_TEST_RESULT_CHANNEL.signal(SelfTestResults::new(voltage, sweep));
     }
@@ -166,7 +166,7 @@ impl<'a> OutputHandler<'a> {
     }
 
     async fn run_once_inner(&mut self, params: &RunParams) {
-        self.current_dac.disable();
+        self.current_dac.disable().await;
         self.charge_pump.enable();
         // not sure about this. may need to just run the charge pump constantly
         Timer::after_millis(100).await;
@@ -190,7 +190,7 @@ impl<'a> OutputHandler<'a> {
                 params.max_current_ma * delta.as_millis() as f64 / params.ramp_time_ms as f64
             };
 
-            self.current_dac.set_ma(current);
+            self.current_dac.set_ma(current).await;
 
             let delta_v = self.meter.delta_voltage().await;
             let body_resistance = delta_v * 1000.0 / measured_current;
@@ -208,7 +208,7 @@ impl<'a> OutputHandler<'a> {
 
         BUZZER_COMMAND_CHANNEL.send(BuzzerCommand::OK).await;
 
-        self.current_dac.disable();
+        self.current_dac.disable().await;
         self.charge_pump.disable();
 
         Timer::after_millis(10).await; // debounce 

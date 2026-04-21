@@ -8,6 +8,7 @@ mod buzzer;
 mod charge_pump;
 mod current_dac;
 mod gui;
+mod mcp4725;
 mod meter;
 mod output_handler;
 mod pwm_helpers;
@@ -24,6 +25,7 @@ use crate::{
     output_handler::OutputHandler,
     settings::SettingsStore,
 };
+use embassy_embedded_hal::shared_bus::asynch::i2c::I2cDevice;
 use embassy_executor::Spawner;
 use embassy_rp::{
     adc, bind_interrupts,
@@ -33,7 +35,9 @@ use embassy_rp::{
     pio,
     pio_programs::rotary_encoder::{Direction, PioEncoder, PioEncoderProgram},
 };
+use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, mutex::Mutex};
 use embassy_time::Timer;
+use static_cell::StaticCell;
 
 use {defmt_rtt as _, panic_probe as _};
 
@@ -104,12 +108,17 @@ async fn main(spawner: Spawner) {
 
     // dac & adc on i2c
     let control_i2c = I2c::new_async(p.I2C1, p.PIN_11, p.PIN_10, Irqs, i2c::Config::default());
+    static CONTROL_I2C_BUS: StaticCell<
+        Mutex<CriticalSectionRawMutex, I2c<'static, I2C1, i2c::Async>>,
+    > = StaticCell::new();
+    let control_i2c_bus = CONTROL_I2C_BUS.init(Mutex::new(control_i2c));
+    let adc_i2c = I2cDevice::new(control_i2c_bus);
+    let dac_i2c = I2cDevice::new(control_i2c_bus);
 
-    let meter = Meter::new(control_i2c);
+    let meter = Meter::new(adc_i2c);
+    let current_dac = CurrentDac::new(dac_i2c);
 
     let charge_pump = ChargePump::new(p.PWM_SLICE7, p.PIN_14, p.PIN_15);
-
-    let current_dac = CurrentDac::new(p.PIN_20, p.PIN_21, p.PIN_22, p.PIN_23, p.PIN_24);
 
     spawner
         .spawn(output_handler(OutputHandler::new(
@@ -120,7 +129,7 @@ async fn main(spawner: Spawner) {
         )))
         .unwrap();
 
-    let mut app = App::new(display_i2c, p.PIN_25, p.PIN_8).await;
+    let mut app = App::new(display_i2c, p.PIN_26, p.PIN_8).await;
 
     loop {
         let delta = COUNT.load(Ordering::Relaxed);
