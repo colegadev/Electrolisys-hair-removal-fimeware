@@ -2,7 +2,7 @@
 edition = "2024"
 name = "hair-electrolysis-machine-software"
 version = "0.1.0"
-authors = ["Stephen D <webmaster@scd31.com>"]
+authors = ["n3tcat <webmaster@scd31.com>"]
 #rust-version = "stable"
 
 [dependencies]

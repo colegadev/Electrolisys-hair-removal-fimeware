@@ -14,7 +14,7 @@ use embedded_text::{
     style::{HeightMode, TextBoxStyleBuilder},
 };
 
-const THRESHOLD_CHARGE_PUMP_VOLTS: f64 = 9.0;
+const THRESHOLD_CHARGE_PUMP_VOLTS: f64 = 12.0;
 const THRESHOLD_MAX_DELTA_CURRENT_MA: f64 = 0.1;
 const THRESHOLD_MAX_LEAKAGE_MA: f64 = 0.03;
 
@@ -74,7 +74,7 @@ impl SelfTestResults {
         let mut s = ArrayString::<128>::new();
         write!(
             &mut s,
-            "[{}] Max V     {:.2} > {:.2}\n\
+            "[{}] Max V   {:02.2} > {:02.2}\n\
              [{}] Max delta {:.2} < {:.2}\n\
              [{}] Leakage   {:.2} < {:.2}",
             // unloaded V

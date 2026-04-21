@@ -5,7 +5,7 @@ use embassy_rp::{
     Peri,
     gpio::{Input, Pull},
     i2c::{Async, I2c},
-    peripherals::{I2C0, PIN_8, PIN_20},
+    peripherals::{I2C0, PIN_8, PIN_26},
 };
 use embedded_graphics::{
     Drawable,
@@ -60,7 +60,7 @@ impl<'a> App<'a> {
     pub async fn new(
         i2c: I2c<'a, I2C0, Async>,
 
-        usb_sense: Peri<'a, PIN_20>,
+        usb_sense: Peri<'a, PIN_26>,
         btn_ok: Peri<'a, PIN_8>,
     ) -> Self {
         let mut display = Ssd1306Async::new(
@@ -268,7 +268,7 @@ impl View {
 
     fn self_test_preamble() -> Self {
         Self::SelfTestPreamble(Dialog::new(
-            "Connect a 1K ohm resistor between the electrode terminals, then press OK",
+            "Disconnect the probe from the body of the device, then press OK",
         ))
     }
 
