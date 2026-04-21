@@ -182,7 +182,7 @@ impl<'a> OutputHandler<'a> {
             ramp_down_start_lye_units = params.lye_units / 2.0;
         }
 
-        let mut debugger = Debugger::new();
+        // let mut debugger = Debugger::new();
 
         // prevents ramp-down from increasing current
         // also allows us to keep track of the initial start current of ramp-down
@@ -227,7 +227,7 @@ impl<'a> OutputHandler<'a> {
                 current
             };
 
-            debugger.push(current, total_lye);
+            // debugger.push(current, total_lye);
             self.current_dac.set_ma(current).await;
 
             let delta_v = self.meter.delta_voltage().await;
@@ -249,7 +249,7 @@ impl<'a> OutputHandler<'a> {
         self.current_dac.disable().await;
         self.charge_pump.disable();
 
-        debugger.print();
+        // debugger.print();
 
         Timer::after_millis(10).await; // debounce
 
@@ -295,10 +295,13 @@ impl<'a> OutputHandler<'a> {
     }
 }
 
+// this is for plotting out current & lye vs time
+#[allow(dead_code)]
 struct Debugger {
     points: ArrayVec<DebugPoint, 2048>,
 }
 
+#[allow(dead_code)]
 impl Debugger {
     pub fn new() -> Self {
         Self {
